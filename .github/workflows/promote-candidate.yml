@@ -1,0 +1,154 @@
+name: Promote approved container candidate
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: container-production-publication
+  queue: max
+
+jobs:
+  approval:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    outputs:
+      requested: ${{ steps.approval.outputs.requested }}
+      build_id: ${{ steps.approval.outputs.build_id }}
+      run_id: ${{ steps.approval.outputs.run_id }}
+      attempt: ${{ steps.approval.outputs.attempt }}
+      digest: ${{ steps.approval.outputs.digest }}
+    steps:
+      - name: Check out merged policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - name: Find the explicit owner approval
+        id: approval
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" > "$RUNNER_TEMP/comments.json"
+          python3 ci/release_policy.py approval --event "$GITHUB_EVENT_PATH" \
+            --comments "$RUNNER_TEMP/comments.json" --owner "$REPO_OWNER"
+
+  test-merged-source:
+    if: needs.approval.outputs.requested == 'true'
+    needs: approval
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out merged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Run tests after the merge
+        run: |
+          python -m pip install -r app/requirements.txt
+          python -m unittest discover -s tests -v
+      - name: Build a temporary image for validation
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: servicetag-ci:local
+      - name: Smoke-test the temporary image
+        run: bash ci/smoke-container.sh servicetag-ci:local
+
+  promote:
+    needs: [approval, test-merged-source]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    steps:
+      - name: Check out merged history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the candidate workflow attempt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ needs.approval.outputs.run_id }}
+          ATTEMPT: ${{ needs.approval.outputs.attempt }}
+          BUILD_ID: ${{ needs.approval.outputs.build_id }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT" > "$RUNNER_TEMP/candidate-run.json"
+          python3 ci/release_policy.py check-run --run "$RUNNER_TEMP/candidate-run.json" --build-id "$BUILD_ID"
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check digest, source, and current main
+        id: verified
+        env:
+          BUILD_ID: ${{ needs.approval.outputs.build_id }}
+          DIGEST: ${{ needs.approval.outputs.digest }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          source ci/registry.sh
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          test "$(registry_digest "$image:$BUILD_ID")" = "$DIGEST"
+          docker pull "$image@$DIGEST"
+          source_sha=$(docker image inspect "$image@$DIGEST" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')
+          pipeline=$(docker image inspect "$image@$DIGEST" --format '{{ index .Config.Labels "io.github.servicetag.pipeline" }}')
+          image_build=$(docker image inspect "$image@$DIGEST" --format '{{ index .Config.Labels "io.github.servicetag.build" }}')
+          test "$image_build" = "$BUILD_ID"
+          [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+          if ! git cat-file -e "$source_sha^{commit}" 2>/dev/null; then
+            git fetch origin "$source_sha"
+          fi
+          git fetch origin main
+          current_main=$(git rev-parse FETCH_HEAD)
+          python3 ci/release_policy.py check-source --source "$source_sha" --target "$MERGE_SHA" --pipeline "$pipeline"
+          python3 ci/release_policy.py check-source --source "$source_sha" --target "$current_main" --pipeline "$pipeline"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "source=$source_sha" >> "$GITHUB_OUTPUT"
+          echo "checked_main=$current_main" >> "$GITHUB_OUTPUT"
+      - name: Promote the same digest without rebuilding
+        env:
+          IMAGE: ${{ steps.verified.outputs.image }}
+          DIGEST: ${{ needs.approval.outputs.digest }}
+          BUILD_ID: ${{ needs.approval.outputs.build_id }}
+          SOURCE_SHA: ${{ steps.verified.outputs.source }}
+          CHECKED_MAIN: ${{ steps.verified.outputs.checked_main }}
+        run: |
+          set -euo pipefail
+          source ci/registry.sh
+          # Both tags are verified; a failed or partially completed update is visible.
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$IMAGE:stable" --tag "$IMAGE:master" "$IMAGE@$DIGEST"
+          test "$(registry_digest "$IMAGE:stable")" = "$DIGEST"
+          test "$(registry_digest "$IMAGE:master")" = "$DIGEST"
+          {
+            echo '## Candidate promoted'
+            echo "- Build ID: \`$BUILD_ID\`"
+            echo "- Digest: \`$DIGEST\`"
+            echo "- Candidate source: \`$SOURCE_SHA\`"
+            echo "- Checked main: \`$CHECKED_MAIN\`"
+            echo "- Both \`:stable\` and \`:master\` resolve to the approved digest."
+          } >> "$GITHUB_STEP_SUMMARY"

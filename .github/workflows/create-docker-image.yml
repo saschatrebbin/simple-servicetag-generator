@@ -1,4 +1,4 @@
-name: Test, build, and publish Docker image
+name: Test and validate Docker image
 
 on:
   pull_request:
@@ -8,10 +8,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
   test:
@@ -45,53 +41,4 @@ jobs:
           load: true
           tags: servicetag-ci:local
       - name: Smoke test running image
-        run: |
-          set -eu
-          docker run -d --name servicetag-ci -p 127.0.0.1:3000:3000 servicetag-ci:local
-          trap 'docker logs servicetag-ci; docker rm -f servicetag-ci' EXIT
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:3000/health > /dev/null; then
-              break
-            fi
-            if [ "$attempt" -eq 30 ]; then
-              echo 'Container did not become healthy' >&2
-              exit 1
-            fi
-            sleep 1
-          done
-          curl --fail --silent 'http://127.0.0.1:3000/api/v2/identifier.json' | python3 -c 'import json, sys; data = json.load(sys.stdin); assert len(data["identifiers"]) == 1; assert data["identifiers"][0]["long"] and data["identifiers"][0]["short"]'
-          curl --fail --silent 'http://127.0.0.1:3000/api/v2/nanoid.html?prefix=%3Cb%3E' | python3 -c 'import sys; page = sys.stdin.read(); assert "&lt;b&gt;" in page and "<b>" not in page'
-          curl --fail --silent 'http://127.0.0.1:3000/api/v2/identifier.html' | python3 -c 'import sys; page = sys.stdin.read(); assert "identifier-list" in page and "clipboard" in page'
-          curl --fail --silent 'http://127.0.0.1:3000/api/v2/password.html?words=2&numbers=0&separator=%3C' | python3 -c 'import sys; page = sys.stdin.read(); assert "Generated Password" in page and "&lt;" in page'
-
-  publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test, image-check]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Log in to the Container registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract Docker metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          # Retain the existing image tag until the tagging strategy is decided in issue #36.
-          tags: |
-            type=raw,value=master
-      - name: Build and publish Docker image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+        run: bash ci/smoke-container.sh servicetag-ci:local

@@ -1,6 +1,6 @@
 # Workflows
 
-This document describes the project's decision and test-execution workflows. Other recurring workflows can be agreed and documented when needed.
+This document describes the project's decision, test-execution, and container release workflows. Other recurring workflows can be agreed and documented when needed.
 
 ## Decision workflow
 
@@ -75,4 +75,50 @@ The [development test workflow](../.github/workflows/test-development.yml) runs 
 In GitHub Actions, a completed run can be repeated with **Re-run jobs** or **Re-run all jobs**. A repeated run uses the same commit as the original, not necessarily the latest branch head. GitHub permits re-runs within 30 days of the initial run.
 
 The workflow also defines `workflow_dispatch`, with the test job limited to the `development` ref. GitHub requires the workflow file to exist on the repository's default branch before a new manual run can be started with **Run workflow**. See [GitHub's manual-run documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) and the [decision record](decisions/0002-development-test-workflow.md).
+
+## Container candidates and releases
+
+The image is `ghcr.io/saschatrebbin/simple-servicetag-generator`. Image tags and Git branches are separate. A push to `development` runs tests but does not publish an image. Pull requests and pushes to `main` run the tests and a temporary container smoke test without publishing a registry image.
+
+### Build and test a candidate
+
+Run [Build container candidate](../.github/workflows/build-candidate.yml) manually on the **main** workflow ref and provide the branch to build in `source_ref`, for example `development` or `feature/example`. The source branch is resolved to an exact commit. With an authenticated GitHub CLI and the necessary Actions permissions, the equivalent browserless command is:
+
+```sh
+gh workflow run build-candidate.yml --ref main -f source_ref=development
+```
+
+Alternatively, the repository owner can add a standalone issue or pull-request comment:
+
+```text
+/build-candidate ref=development
+```
+
+The comment route is an optional convenience. Only an exact command from the repository owner is accepted; the regular manual workflow remains available independently. A comment made with a workflow's `GITHUB_TOKEN` is subject to GitHub's restrictions on events triggering other workflows.
+
+The workflow runs the source tests, builds the image once, and smoke-tests that image. It then publishes a unique `build-[run-id]-[attempt]` tag, pulls the resulting registry digest and smoke-tests that digest. Only after the checks pass does it point `:candidate` at that digest. A failed build can leave its unique build tag in the registry if failure occurs after the push; it does not become the new candidate. Existing candidate tags remain available until deliberately changed.
+
+The workflow run summary records the source commit, build ID, image digest, and exact pull reference. Test this particular digest in the target environment. The `:candidate` tag may subsequently move to another build, so it is not by itself a durable choice of the tested image. Build tags are also mutable registry references; retain the recorded digest and verify it when promoting. There is no automatic cleanup policy.
+
+### Approve and promote
+
+After manually testing the candidate, open a pull request to `main` containing the corresponding source changes. Before merging, the repository owner explicitly approves the candidate in a **standalone PR conversation comment**, with the build ID and digest from its successful workflow summary and the full current PR head commit SHA:
+
+```text
+/release-candidate build=build-[run-id]-[attempt] digest=sha256:[64-hex-digits] head=[40-hex-pr-head]
+```
+
+The bracketed parts are placeholders and must be replaced; the command must be one line. The current PR head SHA can be seen in the PR or retrieved with `gh pr view [number] --json headRefOid`. When changing the selected candidate, add a new approval comment; the latest owner command made before the merge is used. If the PR head changes, provide a new approval for the updated head. A malformed or stale command fails the release check. A merge with no approval command does not move production tags.
+
+On the merged PR, [Promote approved container candidate](../.github/workflows/promote-candidate.yml) reruns the test suite and the smoke test. It verifies the candidate workflow attempt succeeded, the build tag still resolves to the approved digest, and the image labels identify the expected build and source. It compares the image inputs against both the merge commit and the current `main` before retagging. Documentation-only changes can therefore be merged without requiring a new image, but a changed application file, requirements, template, Dockerfile or Docker build context rules require a matching candidate. The candidate workflow itself is also fingerprinted. Independent feature branches need a new candidate if their combined image inputs differ from the one already tested.
+
+The current comparison is based on the known Dockerfile and its `COPY` inputs. If the Dockerfile changes, update and test `ci/release_policy.py` to describe the new inputs; promotion fails closed until this review has been done. The checks do not lock the Git branch while registry tags are being updated, so a concurrent change to `main` should be avoided during promotion.
+
+After the checks, the workflow adds `:stable` and `:master` to the approved digest without rebuilding the candidate and verifies both tags. Registry updates are not a transaction: if an operation fails partway through, inspect the run and both tags before retrying. The first `:stable` is created only for the first newly tested and approved candidate. Until then, the existing `:master` image is left in place. No `:latest`, version-numbering scheme, or automatic retention policy is introduced.
+
+See the [container release decision](decisions/0005-container-candidates-and-promotion.md) and [issue #36](https://github.com/saschatrebbin/simple-servicetag-generator/issues/36).
+
+### Previous publication workflow
+
+Before the change for issue #36, a successful push to `main` rebuilt and published an image automatically under `:master`; its image build was separate from the image used by the earlier smoke test. That interim behaviour followed the default-branch rename decision and ended when candidate-based promotion was introduced.
 

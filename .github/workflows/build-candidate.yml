@@ -1,0 +1,131 @@
+name: Build container candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Source branch to build'
+        type: string
+        required: true
+        default: development
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-candidate-publication
+  queue: max
+
+jobs:
+  candidate:
+    # Comment events run from the default branch. Manual runs must select main
+    # for the workflow itself; source_ref selects the separate branch to build.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'issue_comment' &&
+       github.event.comment.user.login == github.repository_owner &&
+       startsWith(github.event.comment.body, '/build-candidate'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out trusted workflow and policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate the request
+        id: request
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          python3 ci/release_policy.py candidate-request \
+            --event-name "$EVENT_NAME" --event "$GITHUB_EVENT_PATH" --owner "$REPO_OWNER"
+          echo "pipeline=$(git rev-parse HEAD:.github/workflows/build-candidate.yml)" >> "$GITHUB_OUTPUT"
+      - name: Check out selected source branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/${{ steps.request.outputs.source_ref }}
+          path: source
+          persist-credentials: false
+      - name: Record the exact source
+        id: image
+        run: |
+          set -euo pipefail
+          echo "source=$(git -C source rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "build_id=build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Run source tests
+        working-directory: source
+        run: |
+          python -m pip install -r app/requirements.txt
+          python -m unittest discover -s tests -v
+      - name: Build and smoke-test the candidate locally
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          BUILD_ID: ${{ steps.image.outputs.build_id }}
+          SOURCE_SHA: ${{ steps.image.outputs.source }}
+          PIPELINE_BLOB: ${{ steps.request.outputs.pipeline }}
+        run: |
+          set -euo pipefail
+          docker build \
+            --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+            --label "io.github.servicetag.build=$BUILD_ID" \
+            --label "io.github.servicetag.pipeline=$PIPELINE_BLOB" \
+            --tag "$IMAGE:$BUILD_ID" source
+          bash ci/smoke-container.sh "$IMAGE:$BUILD_ID"
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the build ID and test the registry digest
+        id: publish
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          BUILD_ID: ${{ steps.image.outputs.build_id }}
+        run: |
+          set -euo pipefail
+          source ci/registry.sh
+          docker push "$IMAGE:$BUILD_ID"
+          digest=$(registry_digest "$IMAGE:$BUILD_ID")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker pull "$IMAGE@$digest"
+          bash ci/smoke-container.sh "$IMAGE@$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Move candidate to the verified digest
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.publish.outputs.digest }}
+          BUILD_ID: ${{ steps.image.outputs.build_id }}
+          SOURCE_SHA: ${{ steps.image.outputs.source }}
+          SOURCE_REF: ${{ steps.request.outputs.source_ref }}
+        run: |
+          set -euo pipefail
+          source ci/registry.sh
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$IMAGE:candidate" "$IMAGE@$DIGEST"
+          test "$(registry_digest "$IMAGE:candidate")" = "$DIGEST"
+          {
+            echo '## Candidate ready for manual testing'
+            echo "- Source branch: \`$SOURCE_REF\`"
+            echo "- Source commit: \`$SOURCE_SHA\`"
+            echo "- Build ID: \`$BUILD_ID\`"
+            echo "- Image digest: \`$DIGEST\`"
+            echo "- Exact image: \`$IMAGE@$DIGEST\`"
+            echo "- Build tag: \`$IMAGE:$BUILD_ID\`"
+            echo '- The production tags have not been changed.'
+          } >> "$GITHUB_STEP_SUMMARY"

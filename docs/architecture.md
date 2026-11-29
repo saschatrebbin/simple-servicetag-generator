@@ -83,9 +83,13 @@ These values are not shared across separate processes or installations and do no
 
 For the regular application start, the variable is case-insensitive and surrounding whitespace is ignored. `true`, `1`, `yes`, and `on` enable debugging; `false`, `0`, `no`, `off`, an empty value, or an unset variable disable it. Other values cause a startup error before the server starts. Debug error responses can expose traceback details when debugging is enabled. The choice and alternatives are recorded in the [APP_DEBUG decision](decisions/0001-parse-app-debug-as-boolean.md).
 
-The checked-in Dockerfile uses `python:3.14-slim`, copies the application, its templates, and `app/requirements.txt` into `/code`, installs the Bottle dependency (`bottle<=0.13`), and runs the Python application. It declares no application data volume. Actual port publishing, reverse proxies, TLS, and any access restrictions are deployment decisions outside the Dockerfile.
+The checked-in Dockerfile uses `python:3.14-slim`, copies the application, its templates, and `app/requirements.txt` into `/code`, installs the exact Bottle version pinned in the requirements, and runs the Python application. It declares no application data volume. Actual port publishing, reverse proxies, TLS, and any access restrictions are deployment decisions outside the Dockerfile.
 
-The repository also contains a vendored `app/bottle.py` development snapshot. It is not copied into the container image. Local execution can resolve this file differently from the container, and the tests use it as a fallback when no installed Bottle package is found.
+The repository also contains an unmodified copy of [Bottle 0.13.5](https://github.com/bottlepy/bottle/releases/tag/0.13.5) at `app/bottle.py`, with its MIT license in `app/BOTTLE-LICENSE`. This copy is not included in the container image. When the application is started directly from `app/`, Python normally imports the adjacent copy; the test suite prefers an installed Bottle distribution and falls back to the local copy. The vendored file and the pinned package must be updated together. The tests check that their versions match and, when Bottle is installed, that its module is byte-for-byte identical to the vendored file.
+
+### Previous Bottle dependency
+
+Before the update for [issue #20](https://github.com/saschatrebbin/simple-servicetag-generator/issues/20), the repository contained a Bottle `0.13-dev` snapshot while the container used the `bottle<=0.13` requirement. The test fallback needed a compatibility shim for the old snapshot on newer Python versions.
 
 ### Previous debug behaviour
 

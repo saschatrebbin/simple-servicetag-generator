@@ -5,7 +5,6 @@ import io
 import json
 from pathlib import Path
 import sys
-import types
 import unittest
 from unittest import mock
 from urllib.parse import urlencode
@@ -14,14 +13,8 @@ import xml.etree.ElementTree as ET
 
 APP_DIR = Path(__file__).resolve().parents[1] / 'app'
 # The deployed image uses the installed Bottle package. Fall back to the
-# vendored copy for offline runs; its imp.new_module needs a Python 3.12 shim.
+# vendored copy for offline runs.
 if importlib.util.find_spec('bottle') is None:
-    try:
-        import imp  # noqa: F401
-    except ImportError:
-        imp = types.ModuleType('imp')
-        imp.new_module = types.ModuleType
-        sys.modules['imp'] = imp
     sys.path.insert(0, str(APP_DIR))
 spec = importlib.util.spec_from_file_location('generator_app', APP_DIR / 'simple-servicetag-generator.py')
 app_module = importlib.util.module_from_spec(spec)

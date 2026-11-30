@@ -15,20 +15,13 @@ from urllib.request import urlopen
 APP_PATH = Path(__file__).resolve().parents[1] / 'app' / 'simple-servicetag-generator.py'
 
 # Match the existing tests: use the installed Bottle package when available,
-# otherwise load the vendored snapshot with the Python 3.12+ imp shim.
+# otherwise load the vendored copy.
 BOOTSTRAP = r'''
 import importlib.util
 from pathlib import Path
 import sys
-import types
 
 if importlib.util.find_spec('bottle') is None:
-    try:
-        import imp
-    except ImportError:
-        imp = types.ModuleType('imp')
-        imp.new_module = types.ModuleType
-        sys.modules['imp'] = imp
     sys.path.insert(0, str(Path(sys.argv[1]).parent))
 import bottle
 '''

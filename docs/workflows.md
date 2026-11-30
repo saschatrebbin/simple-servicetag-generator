@@ -72,6 +72,8 @@ node --test tests/clipboard.test.js
 
 The [development test workflow](../.github/workflows/test-development.yml) runs the complete suite on Python 3.14 and Node.js 24 when a commit is pushed to `development`. It does not build or publish a container image.
 
+When updating Bottle, pin the same official release in `app/requirements.txt` and replace the unmodified vendored `app/bottle.py` and its license together. Run the test suite both with the pinned package installed and in an environment without an installed Bottle package, so the vendored fallback is exercised too. The version and, when the package is installed, the module contents are checked for consistency.
+
 In GitHub Actions, a completed run can be repeated with **Re-run jobs** or **Re-run all jobs**. A repeated run uses the same commit as the original, not necessarily the latest branch head. GitHub permits re-runs within 30 days of the initial run.
 
 The workflow also defines `workflow_dispatch`, with the test job limited to the `development` ref. GitHub requires the workflow file to exist on the repository's default branch before a new manual run can be started with **Run workflow**. See [GitHub's manual-run documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) and the [decision record](decisions/0002-development-test-workflow.md).

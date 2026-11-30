@@ -114,6 +114,7 @@ class SourceComparisonTests(unittest.TestCase):
         self.write(".github/workflows/build-candidate.yml", "name: candidate\n")
         self.write("app/requirements.txt", "bottle\n")
         self.write("app/simple-servicetag-generator.py", "print('source')\n")
+        self.write("app/api-help.json", '{"example": {}}\n')
         self.write("app/templates/page.tpl", "page\n")
         self.source = self.commit("candidate")
         self.pipeline = self.run_git("rev-parse", "HEAD:.github/workflows/build-candidate.yml")
@@ -140,6 +141,12 @@ class SourceComparisonTests(unittest.TestCase):
     def test_changed_template_rejects_an_older_candidate(self):
         self.write("app/templates/page.tpl", "new page\n")
         target = self.commit("changed application")
+        with self.assertRaises(policy.PolicyError):
+            policy.validate_source(self.source, target, self.pipeline)
+
+    def test_changed_help_data_rejects_an_older_candidate(self):
+        self.write("app/api-help.json", '{"example": {"summary": "changed"}}\n')
+        target = self.commit("changed help data")
         with self.assertRaises(policy.PolicyError):
             policy.validate_source(self.source, target, self.pipeline)
 

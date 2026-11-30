@@ -1,0 +1,109 @@
+{
+  "health": {
+    "name": "Health",
+    "summary": "Return basic process status and counters.",
+    "method": "GET",
+    "path": "/health",
+    "aliases": [],
+    "parameters": {},
+    "generator_formats": ["json"],
+    "examples": [{"description": "Get the current process status.", "request": "/health"}],
+    "notes": ["This is a basic status response, not a comprehensive diagnostic check."]
+  },
+  "v1.servicetag": {
+    "name": "V1 service tag",
+    "summary": "Generate a service tag from one word and three digits.",
+    "method": "GET",
+    "path": "/v1/servicetag",
+    "aliases": ["/v1/new"],
+    "parameters": {},
+    "generator_formats": ["text"],
+    "examples": [{"description": "Generate a service tag.", "request": "/v1/servicetag"}],
+    "notes": ["The response is a simple value; the default HTTP content type is text/html.", "Values are not guaranteed to be unique across requests."]
+  },
+  "v1.simple-password": {
+    "name": "V1 simple password",
+    "summary": "Generate a word-based password from two words and three digits.",
+    "method": "GET",
+    "path": "/v1/simple-password",
+    "aliases": ["/v1/simplepassword"],
+    "parameters": {},
+    "generator_formats": ["text"],
+    "examples": [{"description": "Generate a simple password.", "request": "/v1/simple-password"}],
+    "notes": ["The response is a simple value; the default HTTP content type is text/html.", "The default result space is small; assess suitability before using a value as a secret."]
+  },
+  "v1.long-password": {
+    "name": "V1 long password",
+    "summary": "Generate a word-based password from five words and three digits.",
+    "method": "GET",
+    "path": "/v1/long-password",
+    "aliases": ["/v1/longpassword"],
+    "parameters": {},
+    "generator_formats": ["text"],
+    "examples": [{"description": "Generate a long password.", "request": "/v1/long-password"}],
+    "notes": ["The response is a simple value; the default HTTP content type is text/html.", "Assess suitability before using a value as a secret."]
+  },
+  "v1.short-token": {
+    "name": "V1 short token",
+    "summary": "Generate a fixed-prefix token with nine uppercase letters or digits.",
+    "method": "GET",
+    "path": "/v1/short-token",
+    "aliases": [],
+    "parameters": {},
+    "generator_formats": ["text"],
+    "examples": [{"description": "Generate a short token.", "request": "/v1/short-token"}],
+    "notes": ["Each value starts with #. The response is a simple value; the default HTTP content type is text/html.", "Assess suitability before using a value as a secret."]
+  },
+  "v2.password": {
+    "name": "V2 password",
+    "summary": "Generate a word-based password with configurable words, digits and separator.",
+    "method": "GET",
+    "path": "/v2/password",
+    "aliases": ["/api/v2/password"],
+    "parameters": {
+      "words": {"type": "integer", "minimum": 1, "default": 2, "description": "Number of randomly selected words."},
+      "numbers": {"type": "integer", "minimum": 0, "default": 3, "description": "Number of digits; zero omits the number and its separator."},
+      "separator": {"type": "string", "default": "-", "description": "One ASCII punctuation character separating parts; URL-encode when necessary."}
+    },
+    "generator_formats": ["text", "json", "xml", "csv", "html"],
+    "examples": [{"description": "Generate a password with four words and no digits.", "request": "/v2/password.json?words=4&numbers=0"}],
+    "notes": ["Without a suffix, or with an unrecognised suffix, the result is text.", "The default result space is small; assess suitability before using a value as a secret."]
+  },
+  "v2.identifier": {
+    "name": "V2 identifier",
+    "summary": "Generate a long identifier and a short form from the same random words and digits.",
+    "method": "GET",
+    "path": "/v2/identifier",
+    "aliases": ["/api/v2/identifier"],
+    "parameters": {
+      "words": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5, "description": "Number of randomly selected words."},
+      "numbers": {"type": "integer", "minimum": 0, "maximum": 20, "default": 3, "description": "Number of digits; zero omits the number and its separator."},
+      "count": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 1, "description": "Number of identifier pairs."},
+      "separator": {"type": "string", "default": "-", "description": "One ASCII punctuation character separating parts; URL-encode when necessary."},
+      "prefix": {"type": "string", "default": "", "max_length": 64, "description": "Prepended verbatim to both forms; control characters are not accepted."}
+    },
+    "generator_formats": ["text", "json", "xml", "csv", "html"],
+    "examples": [{"description": "Generate a pair with a prefix.", "request": "/v2/identifier.json?words=5&numbers=3&prefix=CASE-"}],
+    "notes": ["Without a suffix the result is text; unsupported format suffixes return HTTP 400.", "Short forms are deduplicated within one response, with bounded retries; uniqueness across requests is not guaranteed.", "The identifier is not intended to be a secret or an authorization mechanism."]
+  },
+  "v2.nanoid": {
+    "name": "V2 Nano ID",
+    "summary": "Generate Nano IDs with configurable length, count and alphabet.",
+    "method": "GET",
+    "path": "/v2/nanoid",
+    "aliases": ["/api/v2/nanoid"],
+    "parameters": {
+      "length": {"type": "integer", "minimum": 1, "default": 21, "description": "Length of the random portion, excluding prefix and suffix."},
+      "count": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 1, "description": "Number of IDs requested."},
+      "digits": {"type": "boolean", "default": true, "description": "Include digits 0-9."},
+      "lower": {"type": "boolean", "default": true, "description": "Include lowercase letters a-z."},
+      "upper": {"type": "boolean", "default": true, "description": "Include uppercase letters A-Z."},
+      "special": {"type": "boolean", "default": false, "description": "Include the characters - and _."},
+      "prefix": {"type": "string", "default": "", "description": "Prepended verbatim to each generated ID."},
+      "suffix": {"type": "string", "default": "", "description": "Appended verbatim to each generated ID."}
+    },
+    "generator_formats": ["text", "json", "xml", "csv", "html"],
+    "examples": [{"description": "Generate five IDs with twelve random characters.", "request": "/v2/nanoid.json?length=12&count=5"}],
+    "notes": ["Without a suffix, or with an unrecognised suffix, the result is text.", "Boolean parameters accept true/1/yes and false/0/no; unrecognised values use the default. At least one alphabet group must be enabled.", "Random portions are deduplicated within one response; uniqueness across requests is not guaranteed. Impossible requests can run indefinitely; see issue #21.", "The displayed collision probability concerns a single-request independent-draw model and does not describe collisions with earlier IDs."]
+  }
+}

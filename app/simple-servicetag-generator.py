@@ -20,6 +20,8 @@ start_time = time.time()
 request_count = 0
 # Resolve templates from this module, independently of the process working directory.
 TEMPLATE_LOOKUP = [str(Path(__file__).resolve().parent / 'templates')]
+# The help file is a runtime resource, resolved independently of the working directory.
+HELP_DATA_PATH = Path(__file__).resolve().parent / 'api-help.json'
 
 prefixlist_international = ("alfa", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliett", "kilo", "lima", "mike", "november", "oscar", "papa", "quebec", "romeo", "sierra", "tango", "uniform", "victor", "whiskey", "xray", "yankee", "zulu")
 upper_limit = 999
@@ -44,6 +46,75 @@ def health_check():
 def count_request():
     global request_count
     request_count += 1
+
+
+def _read_help_data():
+    """Read the maintained help data when needed, without blocking generators."""
+    with HELP_DATA_PATH.open(encoding='utf-8') as source:
+        data = json.load(source)
+    if not isinstance(data, dict) or not data:
+        raise ValueError('Help data must contain endpoint entries')
+    paths = set()
+    for identifier, entry in data.items():
+        if not isinstance(identifier, str) or not isinstance(entry, dict):
+            raise ValueError('Invalid help entry')
+        if any(not isinstance(entry.get(key), str) or not entry[key]
+               for key in ('name', 'summary', 'method', 'path')):
+            raise ValueError('Invalid help entry fields')
+        aliases = entry.get('aliases', [])
+        if not isinstance(aliases, list) or any(not isinstance(path, str) for path in aliases):
+            raise ValueError('Invalid help aliases')
+        if not isinstance(entry.get('parameters'), dict):
+            raise ValueError('Invalid help parameters')
+        if not isinstance(entry.get('generator_formats'), list) or not isinstance(entry.get('examples'), list):
+            raise ValueError('Invalid help formats or examples')
+        for path in [entry['path'], *aliases]:
+            if not path.startswith('/') or path in paths:
+                raise ValueError('Invalid or duplicate help path')
+            paths.add(path)
+    return data
+
+
+def _help_error(status, message):
+    response.status = status
+    response.content_type = 'application/json; charset=utf-8'
+    return json.dumps({'error': message})
+
+
+@route('/help')
+def help_overview():
+    try:
+        data = _read_help_data()
+    except (OSError, ValueError, TypeError):
+        return _help_error(500, 'Help information unavailable.')
+    endpoints = []
+    for identifier, entry in data.items():
+        endpoints.append({
+            'id': identifier,
+            'name': entry['name'],
+            'summary': entry['summary'],
+            'method': entry['method'],
+            'path': entry['path'],
+            'aliases': entry.get('aliases', []),
+            'help': entry['path'] + '/help',
+        })
+    response.content_type = 'application/json; charset=utf-8'
+    return json.dumps({'endpoints': endpoints})
+
+
+@route('/<endpoint_path:path>/help')
+def endpoint_help(endpoint_path):
+    try:
+        data = _read_help_data()
+    except (OSError, ValueError, TypeError):
+        return _help_error(500, 'Help information unavailable.')
+    requested = '/' + endpoint_path
+    for identifier, entry in data.items():
+        if requested in [entry['path'], *entry.get('aliases', [])]:
+            response.content_type = 'application/json; charset=utf-8'
+            return json.dumps(dict(entry, id=identifier, help=entry['path'] + '/help'))
+    return _help_error(404, 'Help information not found.')
+
 
 # v1 routes
 @route('/v1/servicetag')
@@ -396,6 +467,8 @@ def _nanoid_format_response(ids, col_prob_pct, meta, format_type):
 #   /api/v2/nanoid.html?length=10&upper=true&lower=false&count=5
 # ---------------------------------------------------------------------------
 
+@route('/v2/nanoid')
+@route('/v2/nanoid.<format_type>')
 @route('/api/v2/nanoid')
 @route('/api/v2/nanoid.<format_type>')
 def api_v2_nanoid(format_type='text'):

@@ -12,6 +12,7 @@ COPY app/requirements.txt .
 
 # copy the content of the local src directory to the working directory
 COPY app/simple-servicetag-generator.py .
+COPY app/api-help.json .
 COPY app/templates/ ./templates/
 
 # install dependencies

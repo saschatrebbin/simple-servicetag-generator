@@ -1,0 +1,113 @@
+"""HTTP-level checks for help discovery, aliases, and unavailable help data."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+from test_identifier import APP_DIR, app_module, get
+
+
+# The complete set of existing base routes is a compatibility requirement.
+EXPECTED_ROUTES = {
+    '/health': [],
+    '/v1/servicetag': ['/v1/new'],
+    '/v1/simple-password': ['/v1/simplepassword'],
+    '/v1/long-password': ['/v1/longpassword'],
+    '/v1/short-token': [],
+    '/v2/password': ['/api/v2/password'],
+    '/v2/identifier': ['/api/v2/identifier'],
+    '/v2/nanoid': ['/api/v2/nanoid'],
+}
+
+
+class HelpTests(unittest.TestCase):
+    def assert_json_response(self, path, expected_status):
+        status, headers, body = get(path)
+        self.assertEqual(status, expected_status, path)
+        self.assertIn('application/json', headers['Content-Type'])
+        return json.loads(body)
+
+    def test_overview_lists_each_function_once_and_all_base_routes_have_same_help(self):
+        overview = self.assert_json_response('/help', 200)['endpoints']
+        self.assertEqual(len(overview), len(EXPECTED_ROUTES))
+        by_path = {item['path']: item for item in overview}
+        self.assertEqual(set(by_path), set(EXPECTED_ROUTES))
+        for path, aliases in EXPECTED_ROUTES.items():
+            with self.subTest(path=path):
+                entry = by_path[path]
+                self.assertEqual(entry['aliases'], aliases)
+                self.assertEqual(entry['help'], path + '/help')
+                self.assertNotIn('parameters', entry)
+                canonical = self.assert_json_response(entry['help'], 200)
+                self.assertEqual(canonical['id'], entry['id'])
+                self.assertIsInstance(canonical['parameters'], dict)
+                self.assertIsInstance(canonical['generator_formats'], list)
+                self.assertIsInstance(canonical['examples'], list)
+                for alias in aliases:
+                    self.assertEqual(self.assert_json_response(alias + '/help', 200), canonical)
+
+    def test_help_is_resolved_independently_of_the_working_directory(self):
+        old_cwd = Path.cwd()
+        with tempfile.TemporaryDirectory() as directory:
+            try:
+                os.chdir(directory)
+                self.assert_json_response('/help', 200)
+                self.assert_json_response('/v2/nanoid/help', 200)
+            finally:
+                os.chdir(old_cwd)
+
+    def test_unknown_help_route_returns_a_json_404(self):
+        self.assertEqual(self.assert_json_response('/v2/not-a-generator/help', 404),
+                         {'error': 'Help information not found.'})
+
+    def test_missing_unreadable_and_invalid_data_do_not_block_generators(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / 'missing.json'
+            malformed = Path(directory) / 'malformed.json'
+            malformed.write_text('{not valid JSON', encoding='utf-8')
+            wrong_shape = Path(directory) / 'wrong-shape.json'
+            wrong_shape.write_text('[]', encoding='utf-8')
+            unreadable = mock.Mock()
+            unreadable.open.side_effect = PermissionError('not readable')
+            for label, path in [('missing', missing), ('malformed', malformed),
+                                ('wrong shape', wrong_shape), ('unreadable', unreadable)]:
+                with self.subTest(case=label), mock.patch.object(app_module, 'HELP_DATA_PATH', path):
+                    for help_path in ('/help', '/v2/nanoid/help', '/api/v2/nanoid/help'):
+                        self.assertEqual(self.assert_json_response(help_path, 500),
+                                         {'error': 'Help information unavailable.'})
+                    self.assert_json_response('/health', 200)
+                    self.assertEqual(get('/v1/servicetag')[0], 200)
+                    status, _, body = get('/v2/nanoid.json', {'length': 3})
+                    self.assertEqual(status, 200)
+                    self.assertEqual(len(json.loads(body)['ids'][0]), 3)
+
+    def test_application_starts_without_the_help_file(self):
+        bootstrap = '''\nimport runpy\nimport sys\nfrom unittest import mock\nsys.path.insert(0, sys.argv[1])\nimport bottle\nwith mock.patch.object(bottle, "run") as start:\n    runpy.run_path(sys.argv[2], run_name="__main__")\n    assert start.called\n'''
+        with tempfile.TemporaryDirectory() as directory:
+            app_copy = Path(directory) / 'simple-servicetag-generator.py'
+            shutil.copyfile(APP_DIR / app_copy.name, app_copy)
+            environment = os.environ.copy()
+            environment['APP_DEBUG'] = 'false'
+            result = subprocess.run([sys.executable, '-c', bootstrap, str(APP_DIR), str(app_copy)],
+                                    env=environment, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_nanoid_new_and_existing_routes_return_the_same_formats(self):
+        for suffix in ('', '.text', '.json', '.xml', '.csv', '.html'):
+            with self.subTest(suffix=suffix), mock.patch.object(
+                app_module, '_nanoid_generate_one', return_value='A1b'
+            ):
+                new = get('/v2/nanoid' + suffix, {'length': 3, 'prefix': 'X-'})
+                existing = get('/api/v2/nanoid' + suffix, {'length': 3, 'prefix': 'X-'})
+                self.assertEqual(new, existing)
+                self.assertEqual(new[0], 200)
+
+
+if __name__ == '__main__':
+    unittest.main()

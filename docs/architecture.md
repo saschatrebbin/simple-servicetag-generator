@@ -51,14 +51,14 @@ flowchart TD
 - **HTML:** V2 HTML responses use Bottle SimpleTemplate files in `app/templates/`. The handlers pass values to endpoint-specific templates, which include shared page and clipboard components. Templates are looked up relative to the application module rather than the working directory. The Dockerfile copies them into `/code/templates/`. They are supporting presentations of API results, not a separately deployed frontend application.
 - **Safe HTML values:** Template files and the shared JavaScript are trusted application code. Dynamic result values are passed as data and rendered in HTML text with SimpleTemplate's normal `{{...}}` escaping; do not disable escaping with `{{!...}}`. For any new output context, apply encoding appropriate to that context instead of inserting data into template source, inline JavaScript, or event handlers. The clipboard reads the displayed values via `textContent`, retaining ordinary leading, trailing, and repeated spaces. This output protection is independent of input validation and does not apply HTML escaping to the other response formats. See the [HTML template decision](decisions/0003-html-templates-and-escaping.md).
 - **Health:** `/health` returns JSON containing a health status, timestamp, uptime, and a request count.
-- **Usage help:** `/help` projects a short overview from `app/api-help.json`; `<base-route>/help` returns the detailed entry for a preferred route or its alias. The file is read relative to the application module when help is requested. Its contents are manually maintained against the actual generator behaviour. Missing, unreadable, malformed, or structurally invalid help data produces an HTTP 500 JSON error for help requests without preventing the generators or health endpoint from operating. Unknown help paths return a JSON 404. The overview includes each function once with its preferred path and aliases.
+- **Usage help:** `/help` projects a short JSON overview from `app/api-help.json`; `<base-route>/help` returns the detailed JSON entry for a preferred route or its alias. The `.html` versions of these paths present the same data in responsive Bottle templates and link the overview with the details. The file is read relative to the application module when help is requested. Its contents are manually maintained against the actual generator behaviour. Missing, unreadable, malformed, or structurally invalid help data produces an HTTP 500 JSON error for help requests, including HTML requests, without preventing the generators or health endpoint from operating. Unknown help paths return a JSON 404. The overview includes each function once with its preferred path and aliases.
 
 ## 3. API groups and request handling
 
 | Route group | Responsibility |
 |---|---|
 | `/health` | Health information and process-local counters. |
-| `/help` and `<base-route>/help` | Version-independent overview and detailed JSON usage help. |
+| `/help[.html]` and `<base-route>/help[.html]` | Version-independent overview and detailed usage help; JSON is the default and HTML is optional. |
 | `/v1/...` | Existing service tag, word-based password, and short-token generators, including existing aliases. |
 | `/v2/password` and `/api/v2/password` | Configurable word-based password generation. |
 | `/v2/identifier` and `/api/v2/identifier` | Long and short identifier forms derived from the same random parts. |
@@ -126,7 +126,7 @@ flowchart TD
     Verify --> Promote["Promote approved digest"]
 ```
 
-The Python tests cover the V2 Identifier, password regressions, JSON help and its failure isolation, Nano ID route aliases, HTML escaping, `APP_DEBUG` startup and HTTP error handling, and container release checks including help data as an image input. The help tests check routing and failure behaviour; the maintainer remains responsible for checking help content against generator behaviour. The same test command invokes Node.js tests for the shared clipboard script with a simulated DOM and clipboard. These are not full browser tests.
+The Python tests cover the V2 Identifier, password regressions, JSON and HTML help and their failure isolation, Nano ID route aliases, HTML escaping, `APP_DEBUG` startup and HTTP error handling, and container release checks including help data as an image input. The help tests check routing, rendering, escaping, and failure behaviour; the maintainer remains responsible for checking help content against generator behaviour. The same test command invokes Node.js tests for the shared clipboard script with a simulated DOM and clipboard. These are not full browser tests.
 
 A separate test-only workflow runs the full suite under Python 3.14 and Node.js 24 when `development` is pushed or the workflow is manually dispatched for that branch. It neither builds nor publishes an image. See [running tests](workflows.md#running-tests) and the [development test decision](decisions/0002-development-test-workflow.md).
 

@@ -8,7 +8,9 @@ Versioned generator routes use `/v1/...` and `/v2/...` as the preferred paths. E
 
 `GET /help` provides a JSON overview of the available functions, their preferred paths, aliases, and links to detailed help. Each function appears once. Add `/help` to any documented base route, including an alias, to obtain the same detailed JSON information; for example, `/v2/nanoid/help` and `/api/v2/nanoid/help`. The unversioned `/health` endpoint also has `/health/help`. Help responses default to JSON independently of the generators' output formats.
 
-The English help information is maintained manually in [`app/api-help.json`](app/api-help.json). When generator behaviour changes, update the relevant help entry as part of the change. The service reads this file for help requests. If it is unavailable or invalid, help requests return HTTP 500 with a JSON error, while existing generators and `/health` continue to operate. Unknown help paths return a JSON 404. The file is a runtime resource included in the application image. See the [architecture overview](docs/architecture.md#3-api-groups-and-request-handling) for details.
+Append `.html` for a readable, responsive browser view: `/help.html` shows the overview, while `/v2/nanoid/help.html` and `/api/v2/nanoid/help.html` show the same detailed help. The HTML pages use the same maintained data as the JSON responses and provide links between the overview and individual help pages.
+
+The English help information is maintained manually in [`app/api-help.json`](app/api-help.json). When generator behaviour changes, update the relevant help entry as part of the change. The service reads this file for help requests. If it is unavailable or invalid, help requests, including `.html` requests, return HTTP 500 with a JSON error, while existing generators and `/health` continue to operate. Unknown help paths return a JSON 404. The file is a runtime resource included in the application image. See the [architecture overview](docs/architecture.md#3-api-groups-and-request-handling) for details.
 
 ## Debug configuration
 

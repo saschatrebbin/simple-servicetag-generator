@@ -82,6 +82,7 @@ def _help_error(status, message):
 
 
 @route('/help')
+@route('/help.html')
 def help_overview():
     try:
         data = _read_help_data()
@@ -98,11 +99,15 @@ def help_overview():
             'aliases': entry.get('aliases', []),
             'help': entry['path'] + '/help',
         })
+    if request.path == '/help.html':
+        response.content_type = 'text/html; charset=utf-8'
+        return bottle.template('help_overview', endpoints=endpoints, template_lookup=TEMPLATE_LOOKUP)
     response.content_type = 'application/json; charset=utf-8'
     return json.dumps({'endpoints': endpoints})
 
 
 @route('/<endpoint_path:path>/help')
+@route('/<endpoint_path:path>/help.html')
 def endpoint_help(endpoint_path):
     try:
         data = _read_help_data()
@@ -111,6 +116,10 @@ def endpoint_help(endpoint_path):
     requested = '/' + endpoint_path
     for identifier, entry in data.items():
         if requested in [entry['path'], *entry.get('aliases', [])]:
+            if request.path.endswith('/help.html'):
+                response.content_type = 'text/html; charset=utf-8'
+                return bottle.template('help_detail', entry=entry, format_value=json.dumps,
+                                       template_lookup=TEMPLATE_LOOKUP)
             response.content_type = 'application/json; charset=utf-8'
             return json.dumps(dict(entry, id=identifier, help=entry['path'] + '/help'))
     return _help_error(404, 'Help information not found.')

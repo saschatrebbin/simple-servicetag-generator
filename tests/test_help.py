@@ -2,6 +2,7 @@
 
 import json
 import os
+from html.parser import HTMLParser
 from pathlib import Path
 import shutil
 import subprocess
@@ -24,6 +25,20 @@ EXPECTED_ROUTES = {
     '/v2/identifier': ['/api/v2/identifier'],
     '/v2/nanoid': ['/api/v2/nanoid'],
 }
+
+
+class LinkParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.has_viewport = False
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == 'a':
+            self.links.append(attributes.get('href'))
+        if tag == 'meta' and attributes.get('name') == 'viewport':
+            self.has_viewport = True
 
 
 class HelpTests(unittest.TestCase):
@@ -59,12 +74,51 @@ class HelpTests(unittest.TestCase):
                 os.chdir(directory)
                 self.assert_json_response('/help', 200)
                 self.assert_json_response('/v2/nanoid/help', 200)
+                self.assertEqual(get('/help.html')[0], 200)
+                self.assertEqual(get('/v2/nanoid/help.html')[0], 200)
             finally:
                 os.chdir(old_cwd)
 
     def test_unknown_help_route_returns_a_json_404(self):
         self.assertEqual(self.assert_json_response('/v2/not-a-generator/help', 404),
                          {'error': 'Help information not found.'})
+        self.assertEqual(self.assert_json_response('/v2/not-a-generator/help.html', 404),
+                         {'error': 'Help information not found.'})
+
+    def test_html_overview_links_to_every_function_and_aliases_render_the_same_help(self):
+        status, headers, body = get('/help.html')
+        self.assertEqual(status, 200)
+        self.assertIn('text/html', headers['Content-Type'])
+        parser = LinkParser()
+        parser.feed(body)
+        self.assertTrue(parser.has_viewport)
+        self.assertEqual(set(parser.links), {path + '/help.html' for path in EXPECTED_ROUTES})
+        self.assertEqual(len(parser.links), len(EXPECTED_ROUTES))
+        for path, aliases in EXPECTED_ROUTES.items():
+            with self.subTest(path=path):
+                canonical = get(path + '/help.html')
+                self.assertEqual(canonical[0], 200)
+                self.assertIn('text/html', canonical[1]['Content-Type'])
+                self.assertIn('href="/help.html"', canonical[2])
+                for alias in aliases:
+                    self.assertEqual(get(alias + '/help.html'), canonical)
+        nano = get('/v2/nanoid/help.html')[2]
+        for value in ('length', 'count', '21', '1000', 'Output formats', 'Examples'):
+            self.assertIn(value, nano)
+
+    def test_html_help_escapes_data_from_the_shared_file(self):
+        data = app_module._read_help_data()
+        malicious = '<script>alert("x")</script>'
+        data['v2.nanoid']['name'] = malicious
+        data['v2.nanoid']['summary'] = malicious
+        data['v2.nanoid']['parameters']['length']['description'] = malicious
+        with mock.patch.object(app_module, '_read_help_data', return_value=data):
+            for path in ('/help.html', '/v2/nanoid/help.html'):
+                with self.subTest(path=path):
+                    status, _, body = get(path)
+                    self.assertEqual(status, 200)
+                    self.assertNotIn('<script>', body)
+                    self.assertIn('&lt;script&gt;', body)
 
     def test_missing_unreadable_and_invalid_data_do_not_block_generators(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -78,7 +132,9 @@ class HelpTests(unittest.TestCase):
             for label, path in [('missing', missing), ('malformed', malformed),
                                 ('wrong shape', wrong_shape), ('unreadable', unreadable)]:
                 with self.subTest(case=label), mock.patch.object(app_module, 'HELP_DATA_PATH', path):
-                    for help_path in ('/help', '/v2/nanoid/help', '/api/v2/nanoid/help'):
+                    for help_path in ('/help', '/help.html', '/v2/nanoid/help',
+                                      '/v2/nanoid/help.html', '/api/v2/nanoid/help',
+                                      '/api/v2/nanoid/help.html'):
                         self.assertEqual(self.assert_json_response(help_path, 500),
                                          {'error': 'Help information unavailable.'})
                     self.assert_json_response('/health', 200)

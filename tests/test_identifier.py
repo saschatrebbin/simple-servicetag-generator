@@ -12,10 +12,8 @@ from wsgiref.util import setup_testing_defaults
 import xml.etree.ElementTree as ET
 
 APP_DIR = Path(__file__).resolve().parents[1] / 'app'
-# The deployed image uses the installed Bottle package. Fall back to the
-# vendored copy for offline runs.
-if importlib.util.find_spec('bottle') is None:
-    sys.path.insert(0, str(APP_DIR))
+# Resolve sibling application modules after installed packages, including Bottle.
+sys.path.append(str(APP_DIR))
 spec = importlib.util.spec_from_file_location('generator_app', APP_DIR / 'simple-servicetag-generator.py')
 app_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app_module)

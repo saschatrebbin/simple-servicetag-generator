@@ -17,12 +17,11 @@ APP_PATH = Path(__file__).resolve().parents[1] / 'app' / 'simple-servicetag-gene
 # Match the existing tests: use the installed Bottle package when available,
 # otherwise load the vendored copy.
 BOOTSTRAP = r'''
-import importlib.util
 from pathlib import Path
 import sys
 
-if importlib.util.find_spec('bottle') is None:
-    sys.path.insert(0, str(Path(sys.argv[1]).parent))
+# Resolve sibling application modules after installed packages, including Bottle.
+sys.path.append(str(Path(sys.argv[1]).parent))
 import bottle
 '''
 
@@ -41,6 +40,12 @@ with patch.object(bottle, 'run', side_effect=capture_run):
 
 REAL_START = BOOTSTRAP + r'''
 import runpy
+
+# Exercise Bottle debug behaviour independently of V2 input validation.
+@bottle.route('/debug-test-error')
+def trigger_error():
+    raise ValueError('test exception')
+
 runpy.run_path(sys.argv[1], run_name='__main__')
 '''
 
@@ -129,7 +134,7 @@ class DebugStartupTests(unittest.TestCase):
                 self.fail('Server did not become ready')
 
             with self.assertRaises(HTTPError) as response:
-                urlopen(base + '/v2/password?words=not-a-number', timeout=5)
+                urlopen(base + '/debug-test-error', timeout=5)
             try:
                 return response.exception.code, response.exception.read().decode('utf-8')
             finally:

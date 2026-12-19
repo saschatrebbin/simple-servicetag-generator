@@ -114,6 +114,9 @@ class SourceComparisonTests(unittest.TestCase):
         self.write(".github/workflows/build-candidate.yml", "name: candidate\n")
         self.write("app/requirements.txt", "bottle\n")
         self.write("app/simple-servicetag-generator.py", "print('source')\n")
+        self.write("app/validation.py", "# validation\n")
+        self.write("app/errors.py", "# errors\n")
+        self.write("app/formats.py", "# formats\n")
         self.write("app/api-help.json", '{"example": {}}\n')
         self.write("app/templates/page.tpl", "page\n")
         self.source = self.commit("candidate")
@@ -149,6 +152,16 @@ class SourceComparisonTests(unittest.TestCase):
         target = self.commit("changed help data")
         with self.assertRaises(policy.PolicyError):
             policy.validate_source(self.source, target, self.pipeline)
+
+    def test_changed_runtime_module_rejects_an_older_candidate(self):
+        for path in ("app/validation.py", "app/errors.py", "app/formats.py"):
+            with self.subTest(path=path):
+                source = self.run_git("rev-parse", "HEAD")
+                self.write(path, "# changed\n")
+                target = self.commit(f"changed {path}")
+                with self.assertRaises(policy.PolicyError) as error:
+                    policy.validate_source(source, target, self.pipeline)
+                self.assertEqual(str(error.exception), f"Candidate differs from main in image inputs:\n{path}")
 
     def test_changed_build_workflow_rejects_candidate(self):
         self.write(".github/workflows/build-candidate.yml", "name: changed\n")

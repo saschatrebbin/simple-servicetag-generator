@@ -184,6 +184,32 @@ def generate_password(word_count=2, number_count=3, separator="-"):
     words, number = _generate_word_parts(word_count, number_count)
     return separator.join(words + ([number] if number is not None else []))
 
+
+def _password_result(params):
+    """Build a distinct password batch from validated V2 parameters."""
+    from errors import ApiError
+
+    count, words, numbers = params['count'], params['words'], params['numbers']
+    # Fixed affixes and separators add no choices to the rendered password.
+    word_choices = len({word.capitalize() for word in prefixlist_international})
+    if count > word_choices ** words * 10 ** numbers:
+        raise ApiError('invalid_combination',
+                       "'count' exceeds the number of possible passwords.", 'count')
+
+    data, seen = [], set()
+    # Match the identifier draw limit even when the pool is nearly exhausted.
+    for _ in range(max(1000, count * 100)):
+        password = generate_password(words, numbers, params['separator'])
+        value = params['prefix'] + password + params['suffix']
+        if value not in seen:
+            seen.add(value)
+            data.append({'password': value})
+            if len(data) == count:
+                return data, params
+    raise ApiError('generation_exhausted',
+                   'Unable to generate enough distinct passwords. Try again or reduce count.')
+
+
 def format_response(password, format_type):
     """Format the password according to the requested format"""
     if format_type == 'json':

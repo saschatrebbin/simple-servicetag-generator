@@ -16,13 +16,13 @@ The service does not provide a persistent registry or guarantee global uniquenes
 
 ## Passwords and passphrases
 
-Generating word-based passwords and passphrases is in scope. One example is a readable initial password for an internally operated service, where its suitability has been assessed against that environment's threat model.
+Generating word-based passwords and passphrases is in scope. V2 supports single passwords and bounded batches with distinct values within each response. One example is a readable initial password for an internally operated service, where its suitability has been assessed against that environment's threat model.
 
 The service is not intended to replace a dedicated password generator or password manager. Short configurations may have small search spaces. Longer configurations, such as ten words and three digits, may be assessed for a particular use, but do not come with a general safety guarantee. The generator code and word list are public; a security assessment should not rely on an attacker being unable to discover the generation method.
 
 ## API output and interfaces
 
-The API is the main interface. Text and structured formats, suffixes, and HTML output support access to the API and use of its results. Supported formats and suffixes currently vary between endpoints; examples of a format do not imply that every endpoint implements it.
+The API is the main interface. All three V2 generators share text, JSON, XML, CSV and HTML output conventions. V1 preserves its single-value responses and existing paths, including aliases. Help and health have their own contracts. See the [API conventions](api-conventions.md) for the formats and version policy.
 
 HTML pages should support existing API functionality, for example by presenting a generated result or making it easier to copy. An independent interactive application belongs in a separate web app that may use this API. For example, a page that accepts a word and spells out each letter using an alphabet would be a separate application feature, not merely a presentation of a generated result.
 

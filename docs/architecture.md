@@ -22,22 +22,26 @@ flowchart TD
 
 ## 2. Runtime structure
 
-The application is implemented in a single Python source file, `app/simple-servicetag-generator.py`. Bottle supplies the HTTP routing and request/response objects. The diagram groups functions by responsibility; the boxes are not separate deployed services or Python modules.
+Bottle supplies HTTP routing and request and response objects. The application entry point, `app/simple-servicetag-generator.py`, owns routing and generation. Three sibling modules share V2 validation, formatting and error handling across the generators. They run in the same service. See the [module decision](decisions/0019-v2-modules.md).
 
 ```mermaid
 flowchart TD
     Router["Bottle routing"]
     Router --> Health["Health endpoint"]
-    Router --> Help["JSON usage help"]
+    Router --> Help["JSON and HTML usage help"]
     Router --> V1["V1 generators"]
     Router --> V2["V2 generators"]
     Health --> Runtime["Process runtime state"]
     Help --> HelpData["Manually maintained help file"]
     V1 --> Secrets["Python secrets"]
     V1 --> Words["Shared word list"]
-    V2 --> WordBased["Password and identifier"]
-    V2 --> Nano["Nano ID"]
-    V2 --> Formats["Formatters per endpoint"]
+    V2 --> Validate["validation.py"]
+    V2 --> Errors["errors.py"]
+    Validate --> WordBased["Password and identifier"]
+    Validate --> Nano["Nano ID"]
+    WordBased --> Formats["formats.py"]
+    Nano --> Formats
+    Errors --> Templates
     Formats --> Templates["Bottle HTML templates"]
     WordBased --> Common["Word and digit generation"]
     Common --> Words
@@ -45,10 +49,10 @@ flowchart TD
     Nano --> Secrets
 ```
 
-- **Routing and validation:** Bottle selects a registered route. Each handler reads and validates its own parameters; validation behaviour is currently not identical across all V2 handlers.
+- **Routing and validation.** The V2 dispatcher resolves the format and generator. `validation.py` decodes query values, applies defaults and checks the supported parameters before generation.
 - **Generation:** V1 routes generate service tags, word-based passwords, or short tokens. V2 password and identifier generation share the helper that selects words and digits. Nano ID has its own alphabet and character-generation helpers. Random selection uses Python's `secrets` module and the operating system's randomness source.
-- **Formatting:** V1 handlers return simple text values. Each V2 generator has its own response-formatting function supporting some of text, JSON, XML, CSV, and HTML. These are separate implementations, not one common formatting module, and supported formats differ by endpoint.
-- **HTML:** V2 HTML responses use Bottle SimpleTemplate files in `app/templates/`. The handlers pass values to endpoint-specific templates, which include shared page and clipboard components. Templates are looked up relative to the application module rather than the working directory. The Dockerfile copies them into `/code/templates/`. They are supporting presentations of API results, not a separately deployed frontend application.
+- **V2 responses.** `formats.py` renders successful results and effective settings in the selected format. `errors.py` maps generator errors to HTTP statuses and formats their bodies. Unexpected V2 generator failures return a generic message, including in debug mode.
+- **HTML.** The V2 renderers pass values to generator and error templates in `app/templates/`. Templates share page components, and Identifier and Nano ID also share clipboard code. The renderers resolve templates relative to their modules. The Dockerfile copies them into `/code/templates/`.
 - **Safe HTML values:** Template files and the shared JavaScript are trusted application code. Dynamic result values are passed as data and rendered in HTML text with SimpleTemplate's normal `{{...}}` escaping; do not disable escaping with `{{!...}}`. For any new output context, apply encoding appropriate to that context instead of inserting data into template source, inline JavaScript, or event handlers. The clipboard reads the displayed values via `textContent`, retaining ordinary leading, trailing, and repeated spaces. This output protection is independent of input validation and does not apply HTML escaping to the other response formats. See the [HTML template decision](decisions/0003-html-templates-and-escaping.md).
 - **Health:** `/health` returns JSON containing a health status, timestamp, uptime, and a request count.
 - **Usage help:** `/help` projects a short JSON overview from `app/api-help.json`; `<base-route>/help` returns the detailed JSON entry for a preferred route or its alias. The `.html` versions of these paths present the same data in responsive Bottle templates and link the overview with the details. The file is read relative to the application module when help is requested. Its contents are manually maintained against the actual generator behaviour. Missing, unreadable, malformed, or structurally invalid help data produces an HTTP 500 JSON error for help requests, including HTML requests, without preventing the generators or health endpoint from operating. Unknown help paths return a JSON 404. The overview includes each function once with its preferred path and aliases.
@@ -60,11 +64,11 @@ flowchart TD
 | `/health` | Health information and process-local counters. |
 | `/help[.html]` and `<base-route>/help[.html]` | Version-independent overview and detailed usage help; JSON is the default and HTML is optional. |
 | `/v1/...` | Existing service tag, word-based password, and short-token generators, including existing aliases. |
-| `/v2/password` and `/api/v2/password` | Configurable word-based password generation. |
+| `/v2/password` and `/api/v2/password` | Configurable word-based passwords, singly or in batches. |
 | `/v2/identifier` and `/api/v2/identifier` | Long and short identifier forms derived from the same random parts. |
 | `/v2/nanoid` and `/api/v2/nanoid` | Configurable Nano ID generation. |
 
-A typical generator request is routed to a handler, which reads its parameters, generates the requested value or values, and formats an HTTP response. The precise validation, output fields, suffix handling, and error behaviour depend on the handler.
+A V2 generator receives validated parameters and returns a collection of results plus effective settings. The shared response contract covers output formats and errors on both V2 path variants. V1 keeps its exact single-value response format, including its content type and absence of a trailing newline. See the [API conventions](api-conventions.md) and [V2 migration guide](api-v2-migration.md).
 
 Preferred versioned generator paths use `/v1/...` and `/v2/...`. Existing `/api/v2/...` paths and V1 aliases remain available. The service-wide `/help` and operational `/health` are unversioned. The rationale and alternatives are recorded in the [route convention decision](decisions/0006-versioned-routes-without-api-prefix.md); the help design is recorded in the [usage help decision](decisions/0007-json-api-usage-help.md).
 
@@ -75,7 +79,7 @@ The application currently has **no implemented database, persistent result store
 There is nevertheless temporary in-memory state:
 
 - `start_time` and `request_count` are held in process memory and used by `/health`; a Bottle `after_request` hook increments the request counter.
-- The V2 Identifier and Nano ID use request-local sets to detect duplicates when producing multiple results in one response. Both reject requests exceeding the available result space and bound retries. For new generators, validate size and count before expensive work, account for the combined output size and bound any retry loops. See [Nano ID limits](decisions/0009-nanoid-limits.md).
+- All three V2 generators use request-local sets to detect duplicates, reject requests exceeding the available result space and bound retries. See [V2 parameters and batches](api-conventions.md#v2-parameters-and-batches).
 
 These values are not shared across separate processes or installations and do not survive a process restart. The request-local duplicate checks do not provide global uniqueness across requests.
 
@@ -87,9 +91,9 @@ These values are not shared across separate processes or installations and do no
 | `APP_PORT` | `3000` | Port passed to Bottle. |
 | `APP_DEBUG` | `False` | Parsed as a Boolean and passed to Bottle's debug argument. |
 
-For the regular application start, the variable is case-insensitive and surrounding whitespace is ignored. `true`, `1`, `yes`, and `on` enable debugging; `false`, `0`, `no`, `off`, an empty value, or an unset variable disable it. Other values cause a startup error before the server starts. Debug error responses can expose traceback details when debugging is enabled. The choice and alternatives are recorded in the [APP_DEBUG decision](decisions/0001-parse-app-debug-as-boolean.md).
+For the regular application start, `APP_DEBUG` is case-insensitive and surrounding whitespace is ignored. `true`, `1`, `yes`, and `on` enable debugging. `false`, `0`, `no`, `off`, an empty value, or an unset variable disable it. Other values cause a startup error before the server starts. Bottle's own error responses can expose traceback details in debug mode. The choice and alternatives are recorded in the [APP_DEBUG decision](decisions/0001-parse-app-debug-as-boolean.md).
 
-The checked-in Dockerfile uses `python:3.14-slim`, copies the application, `app/api-help.json`, its templates, and `app/requirements.txt` into `/code`, installs the exact Bottle version pinned in the requirements, and runs the Python application. It declares no application data volume. Actual port publishing, reverse proxies, TLS, and any access restrictions are deployment decisions outside the Dockerfile.
+The checked-in Dockerfile uses `python:3.14-slim`. It copies the application entry point, `validation.py`, `formats.py`, `errors.py`, `app/api-help.json`, the templates and `app/requirements.txt` into `/code`. It installs the pinned Bottle version and runs the Python application. It declares no application data volume. Actual port publishing, reverse proxies, TLS, and any access restrictions are deployment decisions outside the Dockerfile.
 
 The repository also contains an unmodified copy of [Bottle 0.13.5](https://github.com/bottlepy/bottle/releases/tag/0.13.5) at `app/bottle.py`, with its MIT license in `app/BOTTLE-LICENSE`. This copy is not included in the container image. When the application is started directly from `app/`, Python normally imports the adjacent copy; the test suite prefers an installed Bottle distribution and falls back to the local copy. The vendored file and the pinned package must be updated together. The tests check that their versions match and, when Bottle is installed, that its module is byte-for-byte identical to the vendored file.
 
@@ -105,6 +109,10 @@ Before the correction first committed on 2026-11-27, the default string `false` 
 
 Before the change for [issue #19](https://github.com/saschatrebbin/simple-servicetag-generator/issues/19) in November 2026, the handlers built HTML directly in Python strings. The Identifier formatter escaped its values, while the Nano ID and password formatters inserted generated values without HTML escaping. The change moves presentation into templates and consistently escapes dynamic HTML text.
 
+### Previous V2 structure
+
+Before Phase 2, the application entry point held all generator validation and formatting, with separate implementations per endpoint. Phase 2 moved common behaviour into sibling modules to make the V2 contract consistent. See the [module decision](decisions/0019-v2-modules.md) and the [previous response examples](api-v2-migration.md#json-and-xml).
+
 ## 6. Security and operational context
 
 The application code does not implement its own authentication, authorization, or rate limiting. A deployment may provide additional protections externally; the repository alone does not establish whether they are present. The standalone Bottle server serves HTTP, while TLS can be supplied by an external component.
@@ -113,7 +121,7 @@ Generator randomness, entropy, collision limits, and suitable-use considerations
 
 ## 7. Tests, build, and publication
 
-The GitHub Actions validation workflow runs for pull requests targeting `main` and pushes to `main`. It runs the test suite under Python 3.14 and Node.js 24, then builds a temporary local image and smoke-tests `/health`, V2 Identifier JSON, and the three V2 HTML pages. It does not publish that image.
+The GitHub Actions validation workflow runs for pull requests targeting `main` and pushes to `main`. It runs the test suite under Python 3.14 and Node.js 24, then builds a temporary local image without publishing it. The [smoke test](../ci/smoke-container.sh) checks `/health`, V2 Identifier JSON, the three V2 HTML pages, a two-password JSON batch and Nano ID CSV quoting.
 
 The separate candidate workflow runs on explicit request for a selected source branch. It records a build identifier, source commit and registry digest, and sets `:candidate` only after testing the image. After manual testing and owner approval on a pull request, a merged-PR workflow checks the candidate and image inputs and promotes the same digest to `:stable` and the compatibility alias `:master`. A merge without an explicit candidate approval does not publish an image. See [container candidates and releases](workflows.md#container-candidates-and-releases).
 
@@ -126,7 +134,7 @@ flowchart TD
     Verify --> Promote["Promote approved digest"]
 ```
 
-The Python tests cover the V2 Identifier, password regressions, JSON and HTML help and their failure isolation, Nano ID limits, retry exhaustion, CSV field preservation, response formats and route aliases, HTML escaping, `APP_DEBUG` startup and HTTP error handling, and container release checks including help data as an image input. The help tests check routing, rendering, escaping, and failure behaviour; the maintainer remains responsible for checking help content against generator behaviour. The same test command invokes Node.js tests for the shared clipboard script with a simulated DOM and clipboard. These are not full browser tests.
+The Python tests cover all seven V1 paths, shared V2 validation and errors, generator limits and batches, response formats and aliases, HTML escaping, JSON and HTML help, `APP_DEBUG` and container release checks. The release checks include all shared V2 modules and help data as image inputs. The same test command invokes Node.js tests for the shared clipboard script with a simulated DOM and clipboard.
 
 A separate test-only workflow runs the full suite under Python 3.14 and Node.js 24 when `development` is pushed or the workflow is manually dispatched for that branch. It neither builds nor publishes an image. See [running tests](workflows.md#running-tests) and the [development test decision](decisions/0002-development-test-workflow.md).
 
@@ -141,6 +149,8 @@ Before the candidate and promotion workflow for [issue #36](https://github.com/s
 ## 8. Related documents
 
 - [Project scope](scope.md)
+- [API conventions](api-conventions.md)
+- [V2 migration guide](api-v2-migration.md)
 - [Cryptographic foundations and limitations](cryptography.md)
 - [Decision workflow](workflows.md)
 - [README](../README.md)

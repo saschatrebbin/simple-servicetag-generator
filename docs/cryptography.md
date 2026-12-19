@@ -82,7 +82,7 @@ A collision occurs when the same value is generated more than once. Distinguish 
 1. Multiple results within a single request.
 2. Results generated across separate requests or installations.
 
-The V2 Identifier and Nano ID regenerate duplicates within a multiple-result response. They do not maintain a shared registry across separate requests. A consuming system is responsible for checking or enforcing any required long-term uniqueness.
+V2 Password, Identifier and Nano ID discard duplicates within a batch. Password checks the rendered value, Identifier checks the short form, and Nano ID checks the random portion. The service keeps no shared registry across separate requests. A consuming system is responsible for checking or enforcing any required long-term uniqueness.
 
 ### Example: 100 independent single-result requests
 
@@ -108,14 +108,14 @@ On 2026-12-19 the maintainer [decided to remove the collision estimate](decision
 
 - A short service tag can be useful as a readable label when duplicate detection or tolerance is available. Its small result space matters for long-term uniqueness.
 - The default two-word password has a relatively small search space. Sensitive password use requires an appropriate assessment of the use case and, where suitable, a configuration with more randomness.
-- The V2 Identifier is intended for readable long and short identifiers; the README does not describe it as a secret or authorization mechanism.
+- Use V2 Identifier values as readable labels. Protect access to the labelled resources with separate authorization controls.
 - The default Nano ID configuration has a large result space, but reducing its length or alphabet changes that assessment.
 
 Generation is only one part of security. The way values are transmitted, stored, exposed, and access-controlled also matters. The guidance here is intentionally brief and does not claim that any particular configuration is universally safe.
 
 ## 7. Known limitations
 
-- A feasible Nano ID request can still exhaust the [generation budget](decisions/0009-nanoid-limits.md). In that case the service returns HTTP 503 without partial results.
+- A feasible V2 request can still exhaust its generation budget. In that case the service returns HTTP 503 without partial results. See the [API conventions](api-conventions.md#v2-parameters-and-batches).
 - Changes to the word list may change result spaces and the relationship between identifier forms.
 
 See also the [project scope](scope.md), [architecture overview](architecture.md), and [README](../README.md). This description is based on static code inspection and checked examples; it is not a comprehensive security audit.

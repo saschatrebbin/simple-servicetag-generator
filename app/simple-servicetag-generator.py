@@ -1,5 +1,4 @@
 import datetime
-import math
 import time
 import random
 import string
@@ -366,6 +365,11 @@ def _nanoid_build_alphabet(digits, lower, upper, special):
     if special: parts.append(_NANOID_SPECIAL)
     return "".join(parts)
 
+
+class NanoIDGenerationExhausted(Exception):
+    """The character or unique-ID draw budget was exhausted."""
+
+
 def _nanoid_generate_one(size, alphabet):
     """
     Erzeugt eine einzelne Nano-ID.
@@ -373,102 +377,93 @@ def _nanoid_generate_one(size, alphabet):
     """
     alphabet_len = len(alphabet)
     mask = (1 << (alphabet_len - 1).bit_length()) - 1
-    step = max(1, math.ceil(1.6 * mask * size / alphabet_len))
+    # More than half of masked indices are valid. Allow extra draws even for
+    # short IDs, but bound the work if every byte is rejected.
     result = []
-    while len(result) < size:
-        pool = secrets.token_bytes(step)
-        for byte in pool:
-            idx = byte & mask
-            if idx < alphabet_len:
-                result.append(alphabet[idx])
-                if len(result) == size:
-                    break
-    return "".join(result)
+    for byte in secrets.token_bytes(4 * size + 128):
+        idx = byte & mask
+        if idx < alphabet_len:
+            result.append(alphabet[idx])
+            if len(result) == size:
+                return "".join(result)
+    raise NanoIDGenerationExhausted("Zu wenige gültige Zufallszeichen. Bitte erneut versuchen.")
+
 
 def _nanoid_generate_unique(count, size, alphabet, prefix, suffix):
     """Erzeugt `count` garantiert eindeutige IDs; Duplikate werden nachgeneriert."""
+    # Fixed affixes do not increase the number of distinct IDs.
+    if count > len(alphabet) ** size:
+        raise ValueError("'count' übersteigt die Anzahl möglicher Nano-IDs für dieses Alphabet und diese Länge.")
     seen = set()
     ids  = []
-    while len(ids) < count:
+    for _ in range(max(1000, count * 100)):
         raw = _nanoid_generate_one(size, alphabet)
         if raw not in seen:
             seen.add(raw)
             ids.append(f"{prefix}{raw}{suffix}")
-    return ids
+            if len(ids) == count:
+                return ids
+    raise NanoIDGenerationExhausted("Zu viele doppelte Nano-IDs. Bitte 'count' verringern oder 'length' erhöhen.")
 
-def _nanoid_collision_probability(count, alphabet_size, id_length):
-    """
-    Wahrscheinlichkeit mindestens einer Kollision (Birthday-Problem-Näherung).
-    Rückgabe als Prozentwert (float).
-    """
-    pool_size = alphabet_size ** id_length
-    if pool_size == 0:
-        return 100.0
-    exponent = -(count * (count - 1)) / (2 * pool_size)
-    return (1.0 - math.exp(exponent)) * 100.0
 
-def _nanoid_format_response(ids, col_prob_pct, meta, format_type):
-    """
-    Gibt die ID-Liste im gewünschten Format zurück.
-    meta = dict mit length, count, alphabet_size für XML/CSV/HTML.
-    """
-    count        = len(ids)
-    col_str      = f"{col_prob_pct:.6f}%"
-    single       = ids[0] if count == 1 else None
+def _nanoid_format_response(ids, meta, format_type):
+    """Format the IDs and the length and alphabet size used to generate them."""
+    count = len(ids)
 
     if format_type == 'json':
         response.content_type = 'application/json'
         return json.dumps({
-            "ids":                   ids,
-            "count":                 count,
-            "length":                meta["length"],
-            "alphabet_size":         meta["alphabet_size"],
-            "collision_probability": col_str,
+            "ids": ids,
+            "count": count,
+            "length": meta["length"],
+            "alphabet_size": meta["alphabet_size"],
         })
 
     elif format_type == 'xml':
         response.content_type = 'application/xml'
         root = Element('response')
-        SubElement(root, 'count').text             = str(count)
-        SubElement(root, 'length').text            = str(meta["length"])
-        SubElement(root, 'alphabet_size').text     = str(meta["alphabet_size"])
-        SubElement(root, 'collision_probability').text = col_str
+        SubElement(root, 'count').text = str(count)
+        SubElement(root, 'length').text = str(meta["length"])
+        SubElement(root, 'alphabet_size').text = str(meta["alphabet_size"])
         ids_elem = SubElement(root, 'ids')
         for id_val in ids:
             SubElement(ids_elem, 'id').text = id_val
         return minidom.parseString(tostring(root)).toprettyxml(indent="  ")
 
     elif format_type == 'csv':
-        response.content_type = 'text/csv'
-        lines = ["id"]
-        lines.extend(ids)
-        # Metadaten als Kommentarzeilen am Ende
-        lines.append(f"# collision_probability: {col_str}")
-        return "\n".join(lines) + "\n"
+        response.content_type = 'text/csv; charset=utf-8'
+        output = io.StringIO(newline='')
+        writer = csv.writer(output, lineterminator='\n')
+        # With LF row endings, minimal quoting does not escape a bare CR.
+        cr_writer = csv.writer(output, lineterminator='\n', quoting=csv.QUOTE_ALL)
+        writer.writerow(['id'])
+        for id_val in ids:
+            row_writer = cr_writer if '\r' in id_val else writer
+            row_writer.writerow([id_val])
+        return output.getvalue()
 
     elif format_type == 'html':
         response.content_type = 'text/html; charset=utf-8'
         return bottle.template('nanoid', ids=ids, count=count, meta=meta,
-                               col_str=col_str, template_lookup=TEMPLATE_LOOKUP)
+                               template_lookup=TEMPLATE_LOOKUP)
 
     else:  # plain text
         response.content_type = 'text/plain; charset=utf-8'
-        comment = f"# collision_probability: {col_str} (count={count}, alphabet={meta['alphabet_size']}, length={meta['length']})\n"
-        return comment + "\n".join(ids) + "\n"
+        return "\n".join(ids) + "\n"
 
 
 # ---------------------------------------------------------------------------
 # Nano ID  –  Route
 #
 # Query-Parameter:
-#   length   – Länge der ID (ohne Präfix/Suffix), Default 21, min 1
+#   length   – Länge der ID (ohne Präfix/Suffix), Default 21, 1 bis 256
 #   count    – Anzahl der IDs, Default 1, max 1000
 #   digits   – Ziffern 0-9 einschließen          (Default: true)
 #   lower    – Kleinbuchstaben a-z               (Default: true)
 #   upper    – Großbuchstaben A-Z                (Default: true)
 #   special  – Sonderzeichen - _                 (Default: false)
-#   prefix   – Präfix für jede ID                (Default: "")
-#   suffix   – Suffix für jede ID                (Default: "")
+#   prefix   – Präfix für jede ID, max. 64 Zeichen (Default: "")
+#   suffix   – Suffix für jede ID, max. 64 Zeichen (Default: "")
 #
 # Beispiele:
 #   /api/v2/nanoid?length=12&upper=true&lower=false&count=50
@@ -490,8 +485,8 @@ def api_v2_nanoid(format_type='text'):
     except ValueError:
         return HTTPError(400, "Parameter 'length' und 'count' müssen ganzzahlig sein.")
 
-    if length < 1:
-        return HTTPError(400, "'length' muss mindestens 1 sein.")
+    if not 1 <= length <= 256:
+        return HTTPError(400, "'length' muss zwischen 1 und 256 liegen.")
 
     if count < 1 or count > 1000:
         return HTTPError(400, "'count' muss zwischen 1 und 1000 liegen.")
@@ -501,25 +496,37 @@ def api_v2_nanoid(format_type='text'):
     upper   = _nanoid_bool_param('upper',   default=True)
     special = _nanoid_bool_param('special', default=False)
 
-    prefix = request.query.get('prefix', '')
-    suffix = request.query.get('suffix', '')
+    # Count decoded characters, preserving Bottle's raw value for legacy encodings.
+    prefix = request.query.getunicode('prefix', request.query.get('prefix', ''))
+    suffix = request.query.getunicode('suffix', request.query.get('suffix', ''))
+    if len(prefix) > 64 or len(suffix) > 64:
+        return HTTPError(400, "'prefix' und 'suffix' dürfen jeweils höchstens 64 Zeichen lang sein.")
+
+    # XML 1.0 cannot represent these characters, even as escaped text.
+    if format_type == 'xml' and any(
+        (ord(c) < 32 and c not in '\t\n\r') or c in '\ufffe\uffff'
+        for c in prefix + suffix
+    ):
+        return HTTPError(400, "'prefix' oder 'suffix' enthält ein für XML ungültiges Zeichen.")
 
     alphabet = _nanoid_build_alphabet(digits, lower, upper, special)
     if not alphabet:
         return HTTPError(400, "Mindestens eine Alphabet-Gruppe muss aktiviert sein.")
 
     # --- IDs generieren ---
-    ids = _nanoid_generate_unique(count, length, alphabet, prefix, suffix)
-
-    # --- Kollisionswahrscheinlichkeit ---
-    col_prob_pct = _nanoid_collision_probability(count, len(alphabet), length)
+    try:
+        ids = _nanoid_generate_unique(count, length, alphabet, prefix, suffix)
+    except ValueError as exc:
+        return HTTPError(400, str(exc))
+    except NanoIDGenerationExhausted as exc:
+        return HTTPError(503, str(exc))
 
     meta = {
         "length":        length,
         "alphabet_size": len(alphabet),
     }
 
-    return _nanoid_format_response(ids, col_prob_pct, meta, format_type)
+    return _nanoid_format_response(ids, meta, format_type)
 
 
 def _parse_debug(value: str) -> bool:

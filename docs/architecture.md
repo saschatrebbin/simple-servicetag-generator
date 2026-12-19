@@ -75,7 +75,7 @@ The application currently has **no implemented database, persistent result store
 There is nevertheless temporary in-memory state:
 
 - `start_time` and `request_count` are held in process memory and used by `/health`; a Bottle `after_request` hook increments the request counter.
-- The V2 Identifier and Nano ID use request-local sets to detect duplicates when producing multiple results in one response.
+- The V2 Identifier and Nano ID use request-local sets to detect duplicates when producing multiple results in one response. Both reject requests exceeding the available result space and bound retries. For new generators, validate size and count before expensive work, account for the combined output size and bound any retry loops. See [Nano ID limits](decisions/0009-nanoid-limits.md).
 
 These values are not shared across separate processes or installations and do not survive a process restart. The request-local duplicate checks do not provide global uniqueness across requests.
 
@@ -126,7 +126,7 @@ flowchart TD
     Verify --> Promote["Promote approved digest"]
 ```
 
-The Python tests cover the V2 Identifier, password regressions, JSON and HTML help and their failure isolation, Nano ID route aliases, HTML escaping, `APP_DEBUG` startup and HTTP error handling, and container release checks including help data as an image input. The help tests check routing, rendering, escaping, and failure behaviour; the maintainer remains responsible for checking help content against generator behaviour. The same test command invokes Node.js tests for the shared clipboard script with a simulated DOM and clipboard. These are not full browser tests.
+The Python tests cover the V2 Identifier, password regressions, JSON and HTML help and their failure isolation, Nano ID limits, retry exhaustion, CSV field preservation, response formats and route aliases, HTML escaping, `APP_DEBUG` startup and HTTP error handling, and container release checks including help data as an image input. The help tests check routing, rendering, escaping, and failure behaviour; the maintainer remains responsible for checking help content against generator behaviour. The same test command invokes Node.js tests for the shared clipboard script with a simulated DOM and clipboard. These are not full browser tests.
 
 A separate test-only workflow runs the full suite under Python 3.14 and Node.js 24 when `development` is pushed or the workflow is manually dispatched for that branch. It neither builds nor publishes an image. See [running tests](workflows.md#running-tests) and the [development test decision](decisions/0002-development-test-workflow.md).
 

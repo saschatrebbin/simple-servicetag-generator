@@ -98,6 +98,10 @@ Alternatively, the repository owner can add a standalone issue or pull-request c
 
 The comment route is an optional convenience. Only an exact command from the repository owner is accepted; the regular manual workflow remains available independently. A comment made with a workflow's `GITHUB_TOKEN` is subject to GitHub's restrictions on events triggering other workflows.
 
+**Check contract changes before requesting a candidate.** The candidate workflow runs the smoke script from the trusted workflow revision on `main` against the selected branch's image. The ordinary pull request check uses the integrated script. A passing PR check therefore does not guarantee that the current candidate workflow understands a new response format.
+
+For the Phase 2 transition, the pre-migration script expects `identifiers`, while the new image returns `data`. If a candidate is needed before the API merge, first land a separately reviewed transition check on `main` that verifies the long and short fields under either schema. Otherwise the ordinary PR can be tested and merged without a candidate approval. Once `main` contains the new checks, a candidate for the updated source can be built through the usual workflow. Promotion still requires its own approved PR.
+
 The workflow runs the source tests, builds the image once, and smoke-tests that image. It then publishes a unique `build-[run-id]-[attempt]` tag, pulls the resulting registry digest and smoke-tests that digest. Only after the checks pass does it point `:candidate` at that digest. A failed build can leave its unique build tag in the registry if failure occurs after the push; it does not become the new candidate. Existing candidate tags remain available until deliberately changed.
 
 The workflow run summary records the source commit, build ID, image digest, and exact pull reference. Test this particular digest in the target environment. The `:candidate` tag may subsequently move to another build, so it is not by itself a durable choice of the tested image. Build tags are also mutable registry references; retain the recorded digest and verify it when promoting. There is no automatic cleanup policy.

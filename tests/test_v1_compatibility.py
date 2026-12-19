@@ -36,8 +36,8 @@ class V1CompatibilityTests(unittest.TestCase):
                 self.assertEqual(headers['Content-Type'], 'text/html; charset=UTF-8')
                 self.assertEqual(body, expected_body)
 
-    def test_unknown_suffix_returns_404_for_each_path(self):
+    def test_v2_and_unknown_suffixes_return_404_for_each_path(self):
         for path, _, _ in self.cases:
-            path_with_suffix = path + '.invalid'
-            with self.subTest(path=path_with_suffix):
-                self.assertEqual(get(path_with_suffix)[0], 404)
+            for suffix in ('.txt', '.text', '.json', '.xml', '.csv', '.html', '.invalid'):
+                with self.subTest(path=path, suffix=suffix):
+                    self.assertEqual(get(path + suffix)[0], 404)

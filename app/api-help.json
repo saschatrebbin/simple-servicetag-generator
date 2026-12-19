@@ -75,7 +75,7 @@
     ],
     "notes": [
       "Each affix accepts up to 64 characters after UTF-8 decoding. The 103 allowed characters are printable ASCII (U+0020 through U+007E, including space) and Ä Ö Ü ä ö ü ß ẞ. Spaces are preserved. URL-encode query values as needed.",
-      "Responses use UTF-8. Omit the format suffix for plain text or use .txt or .text. Other supported suffixes are .json, .xml, .csv and .html.",
+      "Responses use UTF-8. Plain text is the default. Prefer .txt for an explicit suffix. The .text alias remains supported. Other supported suffixes are .json, .xml, .csv and .html.",
       "JSON returns a data array and a meta object, including for a single result. XML uses response/data/item and a sibling response/meta element.",
       "Each data item has a password field. The meta fields are count, words, numbers, separator, prefix and suffix.",
       "Text has one password per line and ends with LF. CSV has the password header and one record per password, with no metadata.",
@@ -106,7 +106,7 @@
     ],
     "notes": [
       "Each affix accepts up to 64 characters after UTF-8 decoding. The 103 allowed characters are printable ASCII (U+0020 through U+007E, including space) and Ä Ö Ü ä ö ü ß ẞ. Spaces are preserved. URL-encode query values as needed.",
-      "Responses use UTF-8. Omit the format suffix for plain text or use .txt or .text. Other supported suffixes are .json, .xml, .csv and .html.",
+      "Responses use UTF-8. Plain text is the default. Prefer .txt for an explicit suffix. The .text alias remains supported. Other supported suffixes are .json, .xml, .csv and .html.",
       "JSON returns a data array and a meta object, including for a single result. XML uses response/data/item and a sibling response/meta element.",
       "Each data item has long and short fields. The meta fields are count, words, numbers, separator, prefix and suffix.",
       "The short form joins the uppercase word initials directly and uses the same optional number block as the long form.",
@@ -140,7 +140,7 @@
     ],
     "notes": [
       "Each affix accepts up to 64 characters after UTF-8 decoding. The 103 allowed characters are printable ASCII (U+0020 through U+007E, including space) and Ä Ö Ü ä ö ü ß ẞ. Spaces are preserved. URL-encode query values as needed.",
-      "Responses use UTF-8. Omit the format suffix for plain text or use .txt or .text. Other supported suffixes are .json, .xml, .csv and .html.",
+      "Responses use UTF-8. Plain text is the default. Prefer .txt for an explicit suffix. The .text alias remains supported. Other supported suffixes are .json, .xml, .csv and .html.",
       "JSON returns a data array and a meta object, including for a single result. XML uses response/data/item and a sibling response/meta element.",
       "Each data item has an id field. The meta fields are count, length, alphabet_size, prefix and suffix.",
       "Boolean parameters accept true, 1 or yes and false, 0 or no, ignoring case and surrounding whitespace. Unrecognised values use the parameter default. Disabling all alphabet groups returns HTTP 400 invalid_combination.",

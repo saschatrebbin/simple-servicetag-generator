@@ -21,7 +21,7 @@ Append a format suffix to the path, before the query string. All representations
 
 | Suffix | Media type | Body |
 |---|---|---|
-| None, `.txt`, `.text` | `text/plain` | One result per line, including a final LF. Identifier uses `long (short)`. |
+| None, `.txt` (preferred), `.text` (alias) | `text/plain` | One result per line, including a final LF. Identifier uses `long (short)`. |
 | `.json` | `application/json` | A `data` array of result objects and a `meta` object. |
 | `.xml` | `application/xml` | A `response` element with `data/item` entries and a sibling `meta` element. |
 | `.csv` | `text/csv` | A header and one comma-separated record per result, with LF record endings and standard CSV quoting. Contains only result fields. |

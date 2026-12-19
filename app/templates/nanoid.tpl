@@ -3,8 +3,7 @@
     <p class="meta">
         {{count}} ID{{'s' if count > 1 else ''}} &nbsp;|&nbsp;
         Länge: {{meta['length']}} &nbsp;|&nbsp;
-        Alphabet: {{meta['alphabet_size']}} Zeichen &nbsp;|&nbsp;
-        Kollisionswahrsch.: {{col_str}}
+        Alphabet: {{meta['alphabet_size']}} Zeichen
     </p>
 % if count == 1:
     <div class="single-box"><div class="id-value" id="id-0">{{ids[0]}}</div></div>

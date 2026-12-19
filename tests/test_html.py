@@ -150,7 +150,7 @@ class HtmlRenderingTests(unittest.TestCase):
             elif fmt == 'csv':
                 result = list(csv.reader(io.StringIO(body)))[1][0]
             else:
-                result = body.splitlines()[1]
+                result = body.splitlines()[0]
             self.assertEqual(result, expected)
 
     def test_identifier_and_password_non_html_formats_keep_values(self):

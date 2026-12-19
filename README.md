@@ -12,6 +12,12 @@ Append `.html` for a readable, responsive browser view: `/help.html` shows the o
 
 The English help information is maintained manually in [`app/api-help.json`](app/api-help.json). When generator behaviour changes, update the relevant help entry as part of the change. The service reads this file for help requests. If it is unavailable or invalid, help requests, including `.html` requests, return HTTP 500 with a JSON error, while existing generators and `/health` continue to operate. Unknown help paths return a JSON 404. The file is a runtime resource included in the application image. See the [architecture overview](docs/architecture.md#3-api-groups-and-request-handling) for details.
 
+### Nano ID compatibility notes
+
+Both Nano ID routes accept a random length of 1–256 (default 21), a count of 1–1,000 (default 1), and up to 64 characters each for the prefix and suffix. UTF-8 prefixes and suffixes are now decoded before counting characters, so previously garbled non-ASCII values may change. Invalid sizes, impossible counts and characters that XML cannot represent in XML requests return HTTP 400. Exhausted retries return HTTP 503 without partial results. Uniqueness applies only within a successful response.
+
+The [collision estimate](docs/decisions/0011-nanoid-collision-display.md) has been removed. Clients should stop reading `collision_probability` from JSON or XML. Text starts with the first ID. Parse [CSV](docs/decisions/0010-nanoid-csv.md) as UTF-8 with a single `id` column and keep every record after the header, including the last one.
+
 ## Debug configuration
 
 For the regular application start, `APP_DEBUG` is disabled when unset, empty, or set to `false`, `0`, `no`, or `off`. Use `true`, `1`, `yes`, or `on` to enable it. Values are case-insensitive and surrounding whitespace is ignored. Other values cause a startup error. Enabling debug mode can expose diagnostic details in HTTP error responses. See the [architecture overview](docs/architecture.md#5-configuration-and-deployment) for the configuration context.

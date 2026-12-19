@@ -100,9 +100,9 @@ The following figures use `n = 100`, fixed default parameters, and 100 separate 
 
 This is the probability that *any pair* among the 100 results matches. It is not the probability that the next result matches one particular existing value.
 
-### Nano ID collision display
+### Nano ID response history
 
-The current Nano ID response calculates a probability using the number requested, alphabet size, and length. For `count=1`, it displays 0%; this does not exclude a collision with a previously generated ID. The calculation concerns the corresponding independent-draw collision model; actual duplicates within one response are regenerated. Rounding and floating-point precision also affect the displayed value.
+On 2026-12-19 the maintainer [decided to remove the collision estimate](decisions/0011-nanoid-collision-display.md) from every format. The previous estimate concerned independent draws before duplicate removal. Its 0% result for one draw said nothing about IDs already held by a caller. The service has no record of those IDs.
 
 ## 6. Practical interpretation
 
@@ -115,8 +115,7 @@ Generation is only one part of security. The way values are transmitted, stored,
 
 ## 7. Known limitations
 
-- Nano ID generation can continue indefinitely when the requested number of unique values cannot be produced.
-- The Nano ID collision figure describes the model above and is not a guarantee of uniqueness across requests.
+- A feasible Nano ID request can still exhaust the [generation budget](decisions/0009-nanoid-limits.md). In that case the service returns HTTP 503 without partial results.
 - Changes to the word list may change result spaces and the relationship between identifier forms.
 
 See also the [project scope](scope.md), [architecture overview](architecture.md), and [README](../README.md). This description is based on static code inspection and checked examples; it is not a comprehensive security audit.

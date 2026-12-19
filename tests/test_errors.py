@@ -1,17 +1,13 @@
 """Response contracts for V2 generator errors."""
 
 import json
-import sys
 import unittest
 import xml.etree.ElementTree as ET
 
-from test_identifier import APP_DIR
+from unittest import mock
 
-# The fixture adds the application path when using vendored Bottle.
-if str(APP_DIR) not in sys.path:
-    sys.path.insert(0, str(APP_DIR))
+from test_identifier import app_module
 
-from bottle import HTTPResponse
 from errors import ApiError, render_error
 
 
@@ -27,7 +23,7 @@ class ErrorTests(unittest.TestCase):
         ):
             with self.subTest(code=code):
                 result = render_error(ApiError(code, 'Error message.'), 'json')
-                self.assertIsInstance(result, HTTPResponse)
+                self.assertIsInstance(result, app_module.bottle.HTTPResponse)
                 self.assertEqual(result.status_code, status)
                 self.assertEqual(result.content_type, 'application/json; charset=utf-8')
                 message = 'An internal error occurred.' if code == 'internal_error' else 'Error message.'
@@ -59,6 +55,13 @@ class ErrorTests(unittest.TestCase):
         self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', result.body)
         self.assertIn('&lt;prefix&gt;', result.body)
         self.assertNotIn('<script>', result.body)
+
+    def test_broken_error_template_does_not_expose_details(self):
+        with mock.patch('errors.template', side_effect=RuntimeError('private path')):
+            result = render_error(ApiError('internal_error', 'private message'), 'html')
+        self.assertEqual(result.status_code, 500)
+        self.assertIn('internal_error', result.body)
+        self.assertNotIn('private', result.body)
 
     def test_text_and_csv_use_plain_text(self):
         error = ApiError('invalid_parameter', 'The value is invalid.', 'prefix')

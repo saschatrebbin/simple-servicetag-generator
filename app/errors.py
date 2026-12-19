@@ -48,7 +48,15 @@ def render_error(error, fmt):
         body = tostring(root, encoding='unicode') + '\n'
         content_type = 'application/xml'
     elif fmt == 'html':
-        body = template('error', error=fields, template_lookup=_TEMPLATE_LOOKUP)
+        try:
+            body = template('error', error=fields, template_lookup=_TEMPLATE_LOOKUP)
+        except Exception:
+            # A missing shared partial can break both the result and the error page.
+            # Do not let Bottle expose the rendering exception in debug mode.
+            return HTTPResponse(
+                '<!doctype html><title>API Error</title><p>internal_error: An internal error occurred.</p>',
+                status=500, content_type='text/html; charset=utf-8',
+            )
         content_type = 'text/html'
     else:
         label = fields['code']

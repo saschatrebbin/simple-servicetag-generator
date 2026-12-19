@@ -11,18 +11,21 @@ from test_html import parse
 from test_identifier import app_module, get
 
 
+ROUTES = ('/v2/nanoid', '/api/v2/nanoid')
+
+
 class NanoIdResponseTests(unittest.TestCase):
     def test_single_and_multiple_ids_on_both_routes(self):
         formats = {
             '': ('text/plain; charset=utf-8', self.assert_text_response),
             '.text': ('text/plain; charset=utf-8', self.assert_text_response),
-            '.json': ('application/json', self.assert_json_response),
-            '.xml': ('application/xml', self.assert_xml_response),
+            '.txt': ('text/plain; charset=utf-8', self.assert_text_response),
+            '.json': ('application/json; charset=utf-8', self.assert_json_response),
+            '.xml': ('application/xml; charset=utf-8', self.assert_xml_response),
             '.html': ('text/html; charset=utf-8', self.assert_html_response),
         }
         prefix, suffix = '  <&" ', " >'  "
-        routes = ('/v2/nanoid', '/api/v2/nanoid')
-        for route, count, extension in product(routes, (1, 2), formats):
+        for route, count, extension in product(ROUTES, (1, 2), formats):
             path = route + extension
             content_type, assert_response = formats[extension]
             values = ['0123', '4567'][:count]
@@ -35,42 +38,46 @@ class NanoIdResponseTests(unittest.TestCase):
                     })
                 self.assertEqual(status, 200)
                 self.assertEqual(headers['Content-Type'], content_type)
-                assert_response(body, expected_ids)
+                meta = {'count': count, 'length': 4, 'alphabet_size': 10,
+                        'prefix': prefix, 'suffix': suffix}
+                assert_response(body, expected_ids, meta)
 
-    def test_xml_rejects_unrepresentable_affixes_before_generation(self):
-        for route, key, value in product(
-            ('/v2/nanoid', '/api/v2/nanoid'), ('prefix', 'suffix'), ('\ufffe', '\uffff', '\x00')
-        ):
-            with self.subTest(route=route, key=key, value=value), mock.patch.object(
+    def test_all_formats_reject_disallowed_affixes_before_generation(self):
+        extensions = ('', '.text', '.txt', '.json', '.xml', '.html', '.csv')
+        invalid_values = ('\rEnd', '\nEnd', '\r\nEnd', '\x00', '\ufffe', '\uffff', '終', 'é')
+        for route, extension, key, value in product(ROUTES, extensions, ('prefix', 'suffix'), invalid_values):
+            path = route + extension
+            with self.subTest(path=path, key=key, value=value), mock.patch.object(
                 app_module, '_nanoid_generate_one'
             ) as generate:
-                self.assertEqual(get(route + '.xml', {key: value})[0], 400)
+                self.assertEqual(get(path, {key: value})[0], 400)
                 generate.assert_not_called()
 
-    def assert_text_response(self, body, ids):
+    def assert_text_response(self, body, ids, meta):
         self.assertEqual(body, '\n'.join(ids) + '\n')
 
-    def assert_json_response(self, body, ids):
-        self.assertEqual(json.loads(body), {
-            'ids': ids, 'count': len(ids), 'length': 4, 'alphabet_size': 10,
-        })
+    def assert_json_response(self, body, ids, meta):
+        self.assertEqual(json.loads(body), {'data': [{'id': value} for value in ids], 'meta': meta})
 
-    def assert_xml_response(self, body, ids):
+    def assert_xml_response(self, body, ids, meta):
         root = ET.fromstring(body)
         self.assertEqual(root.tag, 'response')
-        self.assertEqual([element.tag for element in root], ['count', 'length', 'alphabet_size', 'ids'])
-        self.assertEqual(root.findtext('count'), str(len(ids)))
-        self.assertEqual(root.findtext('length'), '4')
-        self.assertEqual(root.findtext('alphabet_size'), '10')
-        self.assertEqual([(element.tag, element.text) for element in root.find('ids')],
-                         [('id', value) for value in ids])
+        self.assertEqual([element.tag for element in root], ['data', 'meta'])
+        entries = root.find('data')
+        self.assertEqual([entry.tag for entry in entries], ['item'] * len(ids))
+        self.assertEqual([[(field.tag, field.text) for field in entry] for entry in entries],
+                         [[('id', value)] for value in ids])
+        self.assertEqual({element.tag: element.text for element in root.find('meta')},
+                         {key: str(value) for key, value in meta.items()})
 
-    def assert_html_response(self, body, ids):
-        count = len(ids)
+    def assert_html_response(self, body, ids, meta):
+        count = meta['count']
         label = 'ID' if count == 1 else 'IDs'
+        length, alphabet_size = meta['length'], meta['alphabet_size']
         self.assertRegex(
             unescape(body),
-            rf'<p class="meta">\s*{count} {label}\s+\|\s+Länge: 4\s+\|\s+Alphabet: 10 Zeichen\s*</p>',
+            rf'<p class="meta">\s*{count} {label}\s+\|\s+Länge: {length}\s+\|\s+'
+            rf'Alphabet: {alphabet_size} Zeichen\s*</p>',
         )
         self.assertNotIn('Kollisionswahrsch.', body)
         page = parse(body)

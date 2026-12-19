@@ -84,6 +84,12 @@ class FormatTests(unittest.TestCase):
                 self.assertEqual({field.tag: field.text or '' for field in root.find('meta')},
                                  {name: str(value) for name, value in META.items()})
 
+    def test_csv_preserves_line_breaks_from_internal_values(self):
+        for value in ('a\rb', 'a\nb', 'a\r\nb'):
+            with self.subTest(value=value):
+                body = render('nanoid', [{'id': value}], {'count': 1}, 'csv').body
+                self.assertEqual(list(csv.reader(io.StringIO(body, newline=''))), [['id'], [value]])
+
     def test_csv_fields_and_lf_endings(self):
         for generator, header in (
             ('password', ['password']),

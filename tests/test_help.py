@@ -141,7 +141,7 @@ class HelpTests(unittest.TestCase):
                     self.assertEqual(get('/v1/servicetag')[0], 200)
                     status, _, body = get('/v2/nanoid.json', {'length': 3})
                     self.assertEqual(status, 200)
-                    self.assertEqual(len(json.loads(body)['ids'][0]), 3)
+                    self.assertEqual(len(json.loads(body)['data'][0]['id']), 3)
 
     def test_application_starts_without_the_help_file(self):
         bootstrap = '''\nimport runpy\nimport sys\nfrom unittest import mock\nsys.path.insert(0, sys.argv[1])\nimport bottle\nwith mock.patch.object(bottle, "run") as start:\n    runpy.run_path(sys.argv[2], run_name="__main__")\n    assert start.called\n'''

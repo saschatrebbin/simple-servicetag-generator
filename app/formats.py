@@ -52,7 +52,13 @@ def _csv(data, fields):
     writer = csv.writer(output, lineterminator='\n')
     writer.writerow(fields)
     for item in data:
-        writer.writerow([item[name] for name in fields])
+        row = [item[name] for name in fields]
+        # LF-only writers do not quote a bare CR. Keep the formatter lossless
+        # even for values from internal sources outside the query allowlist.
+        if any('\r' in value for value in row):
+            csv.writer(output, lineterminator='\n', quoting=csv.QUOTE_ALL).writerow(row)
+        else:
+            writer.writerow(row)
     return output.getvalue()
 
 

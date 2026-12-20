@@ -1,0 +1,89 @@
+# Test a container candidate before release
+
+Use this procedure between [building and approving a candidate](../workflows.md#approve-and-promote).
+Keep hostnames, file paths and access details in the local server inventory. Record
+the successful build run, build ID, source revision and registry digest before testing.
+The moving candidate tag alone cannot identify the tested image.
+
+## Check the target and update only the candidate
+
+On the Docker host, use a fresh Bash session. Set `PROJECT`, `FILE`, `CANDIDATE`
+and `PRODUCTION` from the local inventory (Compose project, absolute Compose path
+and the two existing container names). Set `BUILD`, `REVISION` and `DIGEST` from
+the workflow summary, including the `sha256:` prefix. This procedure assumes
+a running candidate service named `app`. Stop on any mismatch. Compose files may
+declare the same project name, so always specify the actual project explicitly.
+
+```bash
+set -eu
+: "${PROJECT:?}" "${FILE:?}" "${CANDIDATE:?}" "${PRODUCTION:?}"
+: "${BUILD:?}" "${REVISION:?}" "${DIGEST:?}"
+image=ghcr.io/saschatrebbin/simple-servicetag-generator
+candidate_compose() { docker compose -p "$PROJECT" -f "$FILE" "$@"; }
+production_state() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$PRODUCTION"; }
+before=$(production_state)
+current=$(docker inspect -f '{{.Id}}' "$CANDIDATE")
+test "$current" != "${before%% *}"
+test "$(candidate_compose ps -q app)" = "$current"
+test "$(candidate_compose config --images)" = "$image:candidate"
+
+docker pull "$image:candidate"
+expected=$(docker image inspect -f '{{.Id}}' "$image@$DIGEST")
+test "$(docker image inspect -f '{{.Id}}' "$image:candidate")" = "$expected"
+test "$(docker image inspect -f '{{index .Config.Labels "io.github.servicetag.build"}}' "$expected")" = "$BUILD"
+test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$expected")" = "$REVISION"
+
+candidate_compose up -d --no-deps --no-build --pull never app
+test "$(docker inspect -f '{{.Image}}' "$CANDIDATE")" = "$expected"
+test "$(production_state)" = "$before"
+```
+
+Check the candidate's internal `/health` on port 3000 from its Docker network.
+Allow a short startup delay. If the service stays unhealthy, stop and inspect
+the candidate logs. Do not approve a failed or mismatched build.
+
+## Verify the public route
+
+From a client with Python 3, export `BASE` as the candidate HTTPS origin.
+Run with normal Python assertions enabled. The check avoids printing generated
+values and verifies that the comma in the CSV prefix stays inside one field.
+
+```bash
+python3 - <<'PY'
+import csv, io, json, os
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
+base = os.environ["BASE"].rstrip("/")
+assert base.startswith("https://")
+
+def read(path):
+    with urlopen(base + path, timeout=10) as response:
+        assert response.status == 200 and response.url == base + path
+        return response.read().decode("utf-8")
+
+assert json.loads(read("/health"))["status"] == "healthy"
+assert "/v2/password/help.html" in read("/help.html")
+for generator in ("identifier", "password"):
+    result = json.loads(read(f"/v2/{generator}.json?count=2"))
+    rows = result["data"]
+    assert len(rows) == result["meta"]["count"] == 2
+    assert rows[0] != rows[1]
+header, row = csv.reader(io.StringIO(read("/v2/nanoid.csv?prefix=A%2CB")))
+assert header == ["id"] and len(row) == 1 and row[0].startswith("A,B")
+try:
+    read("/")
+except HTTPError as error:
+    assert error.code == 404
+else:
+    raise AssertionError("Expected 404 at the root")
+print("Candidate HTTP checks passed")
+PY
+```
+
+Open `/help.html` for manual testing. Record the date, test result and owner
+decision. Before approval, recheck the running image against the recorded digest
+and confirm the PR head is still the tested revision. If either changed, stop
+and reconcile the build before proceeding. Follow the [release workflow](../workflows.md#approve-and-promote)
+and verify that promotion succeeds for both `:stable` and `:master`.
+Updating the running production stack is a separate operation.

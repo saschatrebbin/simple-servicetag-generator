@@ -106,6 +106,8 @@ The workflow runs the source tests, builds the image once, and smoke-tests that 
 
 The workflow run summary records the source commit, build ID, image digest, and exact pull reference. Test this particular digest in the target environment. The `:candidate` tag may subsequently move to another build, so it is not by itself a durable choice of the tested image. Build tags are also mutable registry references; retain the recorded digest and verify it when promoting. There is no automatic cleanup policy.
 
+Follow the [candidate acceptance runbook](runbooks/candidate-acceptance.md) to verify the running image, test the public route and record the manual decision.
+
 ### Approve and promote
 
 After manually testing the candidate, open a pull request to `main` containing the corresponding source changes. Before merging, the repository owner explicitly approves the candidate in a **standalone PR conversation comment**, with the build ID and digest from its successful workflow summary and the full current PR head commit SHA:

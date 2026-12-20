@@ -81,6 +81,30 @@ print("Candidate HTTP checks passed")
 PY
 ```
 
+## Check browser copy controls
+
+For HTML changes, use the public HTTPS origin on a desktop and a real phone.
+Record the device, browser and outcome only. Keep generated values out of
+reports and screenshots. A narrow desktop window can help check layout but
+does not exercise the phone's clipboard.
+
+1. Open `/v2/password.html`, `/v2/nanoid.html` and `/v2/identifier.html`
+   individually and with `?count=3`. Check English headings and counts.
+   Paste into a local plain text field. Compare exact characters and spaces.
+   Check long, short and both identifier forms separately.
+2. Check that **Copy all** only appears for batches. Verify display order,
+   one result per line, both identifier forms together and no trailing newline.
+3. Check keyboard focus, activation and screen reader feedback. Repeat clicks
+   quickly. Only the activated button should show **Copied!** for two seconds.
+4. Deny clipboard permission where supported. Verify the manual-copy hint,
+   select the text and retry after restoring permission. Disable JavaScript
+   and reload. Values should remain selectable with no copy controls.
+5. Check long values on both devices, for example `/v2/nanoid.html?length=256`.
+   Confirm that wrapping does not add characters to the copied value.
+   Record any untested cases explicitly.
+
+## Record acceptance
+
 Open `/help.html` for manual testing. Record the date, test result and owner
 decision. Before approval, recheck the running image against the recorded digest
 and confirm the PR head is still the tested revision. If either changed, stop

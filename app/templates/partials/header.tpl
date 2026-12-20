@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{lang}}">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,25 +9,29 @@
         .nanoid, .password-page { text-align: center; margin-top: 50px; }
         .identifier { margin: 3em auto; max-width: 70em; padding: 0 1em; }
         .nanoid h1 { margin-bottom: 0.25em; }
-        .meta { font-size: 0.85em; color: #888; margin-bottom: 1.5em; }
-        .id-value, .identifier-value, .password { white-space: pre-wrap; }
+        .meta { font-size: 0.85em; color: #555; margin-bottom: 1.5em; }
+        .id-value, .identifier-value, .password { white-space: pre-wrap; overflow-wrap: anywhere; }
         .id-value, .identifier-value { font-family: monospace; }
         .id-value { font-size: 1.2em; }
-        .id-list { list-style: none; padding: 0; display: inline-block; text-align: left; }
-        .id-list li { display: flex; align-items: center; gap: 0.75em;
+        .id-list { list-style: none; padding: 0; display: block; width: fit-content; margin: 1em auto; text-align: left; }
+        .id-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75em;
                       padding: 0.4em 0.6em; border-bottom: 1px solid #eee; }
         .id-list li:last-child { border-bottom: none; }
         .identifier li { padding: .7em 0; }
-        button { cursor: pointer; }
-        .identifier button { margin: .2em; }
-        .copy-btn { padding: 0.25em 0.75em; font-size: 0.8em; border: 1px solid #aaa;
-                    border-radius: 4px; background: #f5f5f5; }
+        .password-row { margin: 0.6em 0; }
+        .copy-btn { cursor: pointer; margin: 0.2em; padding: 0.5em 0.75em; font-size: 0.95rem;
+                    border: 1px solid #888; border-radius: 4px; background: #f5f5f5; color: #333; }
         .copy-btn:hover { background: #e0e0e0; }
-        .copy-all { font-size: 1em; margin-top: 1.2em; padding: 0.4em 1.2em; }
-        .single-box { font-size: 1.5em; padding: 20px 32px; background: #f5f5f5;
-                      display: inline-block; border-radius: 6px; margin-bottom: 1em; }
-        .password { font-size: 24px; padding: 20px; background: #f5f5f5;
-                    display: inline-block; border-radius: 5px; }
+        .copy-btn:focus-visible { outline: 3px solid #1455a3; outline-offset: 2px; }
+        .copy-all { margin-top: 1.2em; padding: 0.6em 1.2em; }
+        .copy-btn.copy-success { background: #d4edda; color: #155724; }
+        /* The button already displays success. Keep its live region available to screen readers. */
+        .copy-feedback:not(.copy-error) { position: absolute; width: 1px; height: 1px;
+                                          clip-path: inset(50%); overflow: hidden; }
+        .copy-error { display: block; color: #9c2018; margin: 0.4em 0; }
+        .single-box, .password { font-size: 1.5em; padding: 0.75em; background: #f5f5f5;
+                                 display: inline-block; border-radius: 5px; max-width: 100%;
+                                 box-sizing: border-box; vertical-align: middle; }
         .help-page { margin: 2em auto; max-width: 70em; padding: 0 1em; line-height: 1.5; }
         .help-page code { overflow-wrap: anywhere; word-break: break-word; }
         .help-page .help-overview { list-style: none; padding: 0; }

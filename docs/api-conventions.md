@@ -71,3 +71,15 @@ Check HTTP status before parsing the body. Codes are stable and messages are in 
 JSON errors wrap `code`, `message` and optional `parameter` under `error`. XML places those fields under `response/error`. HTML uses an error page. Text uses `code: message` or `code (parameter): message` followed by LF. CSV requests receive plain-text errors. An unsupported suffix always returns JSON, even when the generator name is also unknown.
 
 See the decisions on [responses](decisions/0013-v2-responses.md), [errors](decisions/0014-v2-errors.md), [affixes](decisions/0015-v2-affixes.md), [input characters](decisions/0016-v2-input-characters.md), [password limits](decisions/0017-password-limits.md) and [password batches](decisions/0018-password-batches.md).
+
+## Copying results in a browser
+
+Both V2 route prefixes provide English HTML pages. Use **Copy** beside a
+password or Nano ID. For identifiers choose **Copy long form**, **Copy short
+form** or **Copy both** (`long-form (short-form)`). **Copy all** appears for
+batches and copies each result in order with LF between rows and no trailing
+LF. Each identifier row includes both forms. Spaces in values are preserved.
+
+**Copied!** confirms a successful write for two seconds. If the browser
+cannot write to the clipboard, select and copy the displayed value manually.
+Without JavaScript, the page displays the same values without copy buttons.

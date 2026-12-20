@@ -1,4 +1,4 @@
-% include('partials/header.tpl', title='API Help', lang='en', page_class='help-page')
+% include('partials/header.tpl', title='API Help', page_class='help-page')
 <main>
     <h1>API Help</h1>
     <p>Browse the available functions and their usage information.</p>

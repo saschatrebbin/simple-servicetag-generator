@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
 
-from test_html import ResultParser
+from test_html import parse
 from test_identifier import app_module, get
 
 
@@ -29,19 +29,6 @@ RESULTS = {
                    {'long': 'Bravo+008', 'short': 'B+008'}],
     'nanoid': [{'id': 'a1'}, {'id': 'b2'}],
 }
-
-
-class BatchParser(ResultParser):
-    """Keep each result in document order, even when passwords share a key."""
-
-    def __init__(self):
-        super().__init__()
-        self.values = []
-
-    def handle_endtag(self, tag):
-        if self.current is not None and tag in ('div', 'span'):
-            self.values.append((self.current, self.results[self.current]))
-        super().handle_endtag(tag)
 
 
 class V2ContractTests(unittest.TestCase):
@@ -87,11 +74,9 @@ class V2ContractTests(unittest.TestCase):
             self.assertEqual(next(rows), list(data[0]))
             self.assertEqual(list(rows), [list(row.values()) for row in data])
         elif suffix == '.html':
-            page = BatchParser()
-            page.feed(body)
-            page.close()
-            self.assertEqual(page.values, [
-                (key if key == 'password' else f'{key}-{i}', value)
+            page = parse(body)
+            self.assertEqual(list(page.results.items()), [
+                (f'{key}-{i}', value)
                 for i, row in enumerate(data) for key, value in row.items()
             ])
         else:

@@ -165,9 +165,11 @@ class IdentifierTests(unittest.TestCase):
         self.assertNotIn('<script>Delta</script>', body)
         self.assertIn('&lt;script&gt;Delta&lt;/script&gt;', body)
         self.assertIn('&lt;script&gt;S&lt;/script&gt;', body)
-        self.assertIn('2 Ergebnisse', body)
-        self.assertIn('clipboard', body)
-        self.assertIn(".join('\\n')", body)
+        self.assertIn('2 identifiers', body)
+        self.assertIn('<title>Generated Identifiers</title>', body)
+        for label in ('Copy long form', 'Copy short form', 'Copy both'):
+            self.assertEqual(body.count(f'>{label}</button>'), 2)
+        self.assertEqual(body.count('>Copy all</button>'), 1)
 
     def test_golf_present(self):
         self.assertIn('golf', app_module.prefixlist_international)

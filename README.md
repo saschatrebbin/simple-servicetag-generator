@@ -20,6 +20,8 @@ The English help information is maintained manually in [`app/api-help.json`](app
 | `/v2/identifier` | Long and short labels from the same words and digits. |
 | `/v2/nanoid` | Nano IDs with configurable length and alphabet. |
 
+Open a V2 generator with `.html` to [copy individual or multiple results](docs/api-conventions.md#copying-results-in-a-browser). The English pages also support manual selection when JavaScript or clipboard access is unavailable.
+
 Text is the default. Prefer `.txt` for an explicit suffix. The `.text` alias remains supported. Append `.json`, `.xml`, `.csv` or `.html` for other formats. JSON returns a `data` array with effective settings in `meta`, including for a single result.
 
 ```text

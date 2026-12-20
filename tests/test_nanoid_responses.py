@@ -76,16 +76,15 @@ class NanoIdResponseTests(unittest.TestCase):
         length, alphabet_size = meta['length'], meta['alphabet_size']
         self.assertRegex(
             unescape(body),
-            rf'<p class="meta">\s*{count} {label}\s+\|\s+Länge: {length}\s+\|\s+'
-            rf'Alphabet: {alphabet_size} Zeichen\s*</p>',
+            rf'<p class="meta">\s*{count} {label}\s+\|\s+Length: {length}\s+\|\s+'
+            rf'Alphabet size: {alphabet_size}\s*</p>',
         )
         self.assertNotIn('Kollisionswahrsch.', body)
         page = parse(body)
         self.assertEqual(page.results, {f'id-{index}': value for index, value in enumerate(ids)})
-        expected_buttons = [f'copyOne({index})' for index in range(count)]
-        if count > 1:
-            expected_buttons.append('copyAllNano()')
-        self.assertEqual(page.buttons, expected_buttons)
+        self.assertIn(f'<title>Generated Nano {label}</title>', body)
+        self.assertEqual(body.count('>Copy</button>'), count)
+        self.assertEqual(body.count('>Copy all</button>'), int(count > 1))
 
 
 if __name__ == '__main__':

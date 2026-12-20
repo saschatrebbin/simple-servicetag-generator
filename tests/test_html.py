@@ -144,9 +144,9 @@ class HtmlRenderingTests(unittest.TestCase):
                 })
             self.assertEqual(status, 200)
             if fmt == 'json':
-                result = json.loads(body)['ids'][0]
+                result = json.loads(body)['data'][0]['id']
             elif fmt == 'xml':
-                result = ET.fromstring(body).findtext('./ids/id')
+                result = ET.fromstring(body).findtext('./data/item/id')
             elif fmt == 'csv':
                 result = list(csv.reader(io.StringIO(body)))[1][0]
             else:
@@ -163,9 +163,9 @@ class HtmlRenderingTests(unittest.TestCase):
                 })
                 self.assertEqual(status, 200)
                 if fmt == 'json':
-                    result = json.loads(body)['identifiers'][0]['long']
+                    result = json.loads(body)['data'][0]['long']
                 elif fmt == 'xml':
-                    result = ET.fromstring(body).findtext('./identifiers/identifier/long')
+                    result = ET.fromstring(body).findtext('./data/item/long')
                 elif fmt == 'csv':
                     result = next(csv.DictReader(io.StringIO(body)))['long']
                 else:
@@ -179,13 +179,13 @@ class HtmlRenderingTests(unittest.TestCase):
                 })
                 self.assertEqual(status, 200)
                 if fmt == 'json':
-                    result = json.loads(body)['password']
+                    result = json.loads(body)['data'][0]['password']
                 elif fmt == 'xml':
-                    result = ET.fromstring(body).findtext('./password')
+                    result = ET.fromstring(body).findtext('./data/item/password')
                 elif fmt == 'csv':
                     result = next(csv.DictReader(io.StringIO(body)))['password']
                 else:
-                    result = body
+                    result = body.removesuffix('\n')
                 self.assertEqual(result, 'Alfa<Bravo')
 
 

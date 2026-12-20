@@ -80,7 +80,7 @@ The workflow also defines `workflow_dispatch`, with the test job limited to the 
 
 ## Container candidates and releases
 
-The image is `ghcr.io/saschatrebbin/simple-servicetag-generator`. Image tags and Git branches are separate. A push to `development` runs tests but does not publish an image. Pull requests and pushes to `main` run the tests and a temporary container smoke test without publishing a registry image.
+The image is `ghcr.io/saschatrebbin/simple-servicetag-generator`. Image tags and Git branches are separate. A push to `development` runs tests without publishing an image. Pull requests targeting `main` and pushes to `main` run the tests and a temporary container smoke test without publishing a registry image. The [smoke test](../ci/smoke-container.sh) checks service health, Identifier JSON, all three V2 HTML pages, password JSON batches and Nano ID CSV quoting.
 
 ### Build and test a candidate
 
@@ -98,6 +98,10 @@ Alternatively, the repository owner can add a standalone issue or pull-request c
 
 The comment route is an optional convenience. Only an exact command from the repository owner is accepted; the regular manual workflow remains available independently. A comment made with a workflow's `GITHUB_TOKEN` is subject to GitHub's restrictions on events triggering other workflows.
 
+**Check contract changes before requesting a candidate.** The candidate workflow runs the smoke script from the trusted workflow revision on `main` against the selected branch's image. The ordinary pull request check uses the integrated script. A passing PR check therefore does not guarantee that the current candidate workflow understands a new response format.
+
+For the Phase 2 transition, the pre-migration script expects `identifiers`, while the new image returns `data`. If a candidate is needed before the API merge, first land a separately reviewed transition check on `main` that verifies the long and short fields under either schema. Otherwise the ordinary PR can be tested and merged without a candidate approval. Once `main` contains the new checks, a candidate for the updated source can be built through the usual workflow. Promotion still requires its own approved PR.
+
 The workflow runs the source tests, builds the image once, and smoke-tests that image. It then publishes a unique `build-[run-id]-[attempt]` tag, pulls the resulting registry digest and smoke-tests that digest. Only after the checks pass does it point `:candidate` at that digest. A failed build can leave its unique build tag in the registry if failure occurs after the push; it does not become the new candidate. Existing candidate tags remain available until deliberately changed.
 
 The workflow run summary records the source commit, build ID, image digest, and exact pull reference. Test this particular digest in the target environment. The `:candidate` tag may subsequently move to another build, so it is not by itself a durable choice of the tested image. Build tags are also mutable registry references; retain the recorded digest and verify it when promoting. There is no automatic cleanup policy.
@@ -112,7 +116,7 @@ After manually testing the candidate, open a pull request to `main` containing t
 
 The bracketed parts are placeholders and must be replaced; the command must be one line. The current PR head SHA can be seen in the PR or retrieved with `gh pr view [number] --json headRefOid`. When changing the selected candidate, add a new approval comment; the latest owner command made before the merge is used. If the PR head changes, provide a new approval for the updated head. A malformed or stale command fails the release check. A merge with no approval command does not move production tags.
 
-On the merged PR, [Promote approved container candidate](../.github/workflows/promote-candidate.yml) reruns the test suite and the smoke test. It verifies the candidate workflow attempt succeeded, the build tag still resolves to the approved digest, and the image labels identify the expected build and source. It compares the image inputs against both the merge commit and the current `main` before retagging. Documentation-only changes can therefore be merged without requiring a new image, but a changed application file, help data, requirements, template, Dockerfile or Docker build context rules require a matching candidate. The candidate workflow itself is also fingerprinted. Independent feature branches need a new candidate if their combined image inputs differ from the one already tested.
+On the merged PR, the promotion workflow reruns the test suite and the smoke test. It verifies the candidate workflow attempt succeeded, the build tag still resolves to the approved digest, and the image labels identify the expected build and source. It compares the image inputs against both the merge commit and the current `main` before retagging. Documentation-only changes can be merged without a new image. Changes to the application entry point, shared V2 modules, help data, requirements, templates, Dockerfile or Docker build context rules require a matching candidate. The candidate workflow itself is also fingerprinted. Independent feature branches need a new candidate if their combined image inputs differ from the one already tested. See [Promote approved container candidate](../.github/workflows/promote-candidate.yml).
 
 The current comparison is based on the known Dockerfile and its `COPY` inputs. If the Dockerfile changes, update and test `ci/release_policy.py` to describe the new inputs; promotion fails closed until this review has been done. The checks do not lock the Git branch while registry tags are being updated, so a concurrent change to `main` should be avoided during promotion.
 

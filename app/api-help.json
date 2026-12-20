@@ -56,18 +56,34 @@
   },
   "v2.password": {
     "name": "V2 password",
-    "summary": "Generate a word-based password with configurable words, digits and separator.",
+    "summary": "Generate one or more distinct word-based passwords.",
     "method": "GET",
     "path": "/v2/password",
     "aliases": ["/api/v2/password"],
     "parameters": {
-      "words": {"type": "integer", "minimum": 1, "default": 2, "description": "Number of randomly selected words."},
-      "numbers": {"type": "integer", "minimum": 0, "default": 3, "description": "Number of digits; zero omits the number and its separator."},
-      "separator": {"type": "string", "default": "-", "description": "One ASCII punctuation character separating parts; URL-encode when necessary."}
+      "words": {"type": "integer", "minimum": 1, "maximum": 20, "default": 2, "description": "Number of randomly selected words."},
+      "numbers": {"type": "integer", "minimum": 0, "maximum": 20, "default": 3, "description": "Number of digits in the final number block. Zero omits the block and its separator."},
+      "count": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 1, "description": "Number of distinct passwords requested."},
+      "separator": {"type": "string", "default": "-", "description": "Use an empty string, one ASCII space or one ASCII punctuation character between generated parts. URL-encode when necessary."},
+      "prefix": {"type": "string", "default": "", "max_length": 64, "description": "Prepended verbatim to each password."},
+      "suffix": {"type": "string", "default": "", "max_length": 64, "description": "Appended verbatim to each password."}
     },
     "generator_formats": ["text", "json", "xml", "csv", "html"],
-    "examples": [{"description": "Generate a password with four words and no digits.", "request": "/v2/password.json?words=4&numbers=0"}],
-    "notes": ["Without a suffix, or with an unrecognised suffix, the result is text.", "The default result space is small; assess suitability before using a value as a secret."]
+    "examples": [
+      {"description": "Generate one password with the default settings.", "request": "/v2/password.json"},
+      {"description": "Generate three passwords with four words, no digits and an empty separator.", "request": "/v2/password.json?count=3&words=4&numbers=0&separator="}
+    ],
+    "notes": [
+      "Each affix accepts up to 64 characters after UTF-8 decoding. The 103 allowed characters are printable ASCII (U+0020 through U+007E, including space) and Ä Ö Ü ä ö ü ß ẞ. Spaces are preserved. URL-encode query values as needed.",
+      "Responses use UTF-8. Plain text is the default. Prefer .txt for an explicit suffix. The .text alias remains supported. Other supported suffixes are .json, .xml, .csv and .html.",
+      "JSON returns a data array and a meta object, including for a single result. XML uses response/data/item and a sibling response/meta element.",
+      "Each data item has a password field. The meta fields are count, words, numbers, separator, prefix and suffix.",
+      "Text has one password per line and ends with LF. CSV has the password header and one record per password, with no metadata.",
+      "Passwords are distinct within one response. Uniqueness across requests is not guaranteed.",
+      "The default result space is small. Assess suitability before using a value as a secret.",
+      "HTTP 400 covers invalid_parameter, invalid_combination (such as a count exceeding the possible distinct results) and unsupported_format. Unknown V2 generators return 404 not_found, unexpected failures return 500 internal_error with a generic message, and exhausted retries return 503 generation_exhausted without partial results.",
+      "Errors provide a code, an English message and a parameter when applicable. They use the requested format except that .csv errors are plain text and unsupported format suffixes return JSON. JSON errors wrap these fields in error, and XML errors use response/error."
+    ]
   },
   "v2.identifier": {
     "name": "V2 identifier",
@@ -77,14 +93,29 @@
     "aliases": ["/api/v2/identifier"],
     "parameters": {
       "words": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5, "description": "Number of randomly selected words."},
-      "numbers": {"type": "integer", "minimum": 0, "maximum": 20, "default": 3, "description": "Number of digits; zero omits the number and its separator."},
+      "numbers": {"type": "integer", "minimum": 0, "maximum": 20, "default": 3, "description": "Number of digits in the final number block. Zero omits the block and its separator."},
       "count": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 1, "description": "Number of identifier pairs."},
-      "separator": {"type": "string", "default": "-", "description": "One ASCII punctuation character separating parts; URL-encode when necessary."},
-      "prefix": {"type": "string", "default": "", "max_length": 64, "description": "Prepended verbatim to both forms; control characters are not accepted."}
+      "separator": {"type": "string", "default": "-", "description": "Use an empty string, one ASCII space or one ASCII punctuation character between generated parts. URL-encode when necessary."},
+      "prefix": {"type": "string", "default": "", "max_length": 64, "description": "Prepended verbatim to both forms of each identifier."},
+      "suffix": {"type": "string", "default": "", "max_length": 64, "description": "Appended verbatim to both forms of each identifier."}
     },
     "generator_formats": ["text", "json", "xml", "csv", "html"],
-    "examples": [{"description": "Generate a pair with a prefix.", "request": "/v2/identifier.json?words=5&numbers=3&prefix=CASE-"}],
-    "notes": ["Without a suffix the result is text; unsupported format suffixes return HTTP 400.", "Short forms are deduplicated within one response, with bounded retries; uniqueness across requests is not guaranteed.", "The identifier is not intended to be a secret or an authorization mechanism."]
+    "examples": [
+      {"description": "Generate one identifier pair with the default settings.", "request": "/v2/identifier.json"},
+      {"description": "Generate three pairs with a prefix and suffix.", "request": "/v2/identifier.json?count=3&prefix=CASE-&suffix=-EU"}
+    ],
+    "notes": [
+      "Each affix accepts up to 64 characters after UTF-8 decoding. The 103 allowed characters are printable ASCII (U+0020 through U+007E, including space) and Ä Ö Ü ä ö ü ß ẞ. Spaces are preserved. URL-encode query values as needed.",
+      "Responses use UTF-8. Plain text is the default. Prefer .txt for an explicit suffix. The .text alias remains supported. Other supported suffixes are .json, .xml, .csv and .html.",
+      "JSON returns a data array and a meta object, including for a single result. XML uses response/data/item and a sibling response/meta element.",
+      "Each data item has long and short fields. The meta fields are count, words, numbers, separator, prefix and suffix.",
+      "The short form joins the uppercase word initials directly and uses the same optional number block as the long form.",
+      "Text has one long (short) pair per line and ends with LF. CSV has the long,short header and one record per pair, with no metadata.",
+      "Short forms are distinct within one response. Uniqueness across requests is not guaranteed.",
+      "The identifier is not intended to be a secret or an authorization mechanism.",
+      "HTTP 400 covers invalid_parameter, invalid_combination (such as a count exceeding the possible distinct results) and unsupported_format. Unknown V2 generators return 404 not_found, unexpected failures return 500 internal_error with a generic message, and exhausted retries return 503 generation_exhausted without partial results.",
+      "Errors provide a code, an English message and a parameter when applicable. They use the requested format except that .csv errors are plain text and unsupported format suffixes return JSON. JSON errors wrap these fields in error, and XML errors use response/error."
+    ]
   },
   "v2.nanoid": {
     "name": "V2 Nano ID",
@@ -103,7 +134,20 @@
       "suffix": {"type": "string", "default": "", "max_length": 64, "description": "Appended verbatim to each generated ID."}
     },
     "generator_formats": ["text", "json", "xml", "csv", "html"],
-    "examples": [{"description": "Generate five IDs with twelve random characters.", "request": "/v2/nanoid.json?length=12&count=5"}],
-    "notes": ["Without a suffix, or with an unrecognised suffix, the result is text.", "Boolean parameters accept true/1/yes and false/0/no; unrecognised values use the default. At least one alphabet group must be enabled.", "Random portions are deduplicated within one response; uniqueness across requests is not guaranteed.", "UTF-8 prefixes and suffixes are decoded before counting characters. XML requests reject characters outside XML 1.0 with HTTP 400.", "Invalid sizes, an empty alphabet or more IDs than possible combinations return HTTP 400. If generation exhausts its retry budget, HTTP 503 is returned without partial results.", "Text starts with the first ID. UTF-8 CSV contains the id header and one field per ID, with no trailing metadata."]
+    "examples": [
+      {"description": "Generate one Nano ID with the default settings.", "request": "/v2/nanoid.json"},
+      {"description": "Generate five Nano IDs with twelve random characters each.", "request": "/v2/nanoid.json?length=12&count=5"}
+    ],
+    "notes": [
+      "Each affix accepts up to 64 characters after UTF-8 decoding. The 103 allowed characters are printable ASCII (U+0020 through U+007E, including space) and Ä Ö Ü ä ö ü ß ẞ. Spaces are preserved. URL-encode query values as needed.",
+      "Responses use UTF-8. Plain text is the default. Prefer .txt for an explicit suffix. The .text alias remains supported. Other supported suffixes are .json, .xml, .csv and .html.",
+      "JSON returns a data array and a meta object, including for a single result. XML uses response/data/item and a sibling response/meta element.",
+      "Each data item has an id field. The meta fields are count, length, alphabet_size, prefix and suffix.",
+      "Boolean parameters accept true, 1 or yes and false, 0 or no, ignoring case and surrounding whitespace. Unrecognised values use the parameter default. Disabling all alphabet groups returns HTTP 400 invalid_combination.",
+      "Text has one ID per line and ends with LF. CSV has the id header and one record per ID, with no metadata.",
+      "IDs are distinct within one response. Uniqueness across requests is not guaranteed.",
+      "HTTP 400 covers invalid_parameter, invalid_combination (such as a count exceeding the possible distinct results) and unsupported_format. Unknown V2 generators return 404 not_found, unexpected failures return 500 internal_error with a generic message, and exhausted retries return 503 generation_exhausted without partial results.",
+      "Errors provide a code, an English message and a parameter when applicable. They use the requested format except that .csv errors are plain text and unsupported format suffixes return JSON. JSON errors wrap these fields in error, and XML errors use response/error."
+    ]
   }
 }

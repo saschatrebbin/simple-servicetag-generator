@@ -12,10 +12,8 @@ from wsgiref.util import setup_testing_defaults
 import xml.etree.ElementTree as ET
 
 APP_DIR = Path(__file__).resolve().parents[1] / 'app'
-# The deployed image uses the installed Bottle package. Fall back to the
-# vendored copy for offline runs.
-if importlib.util.find_spec('bottle') is None:
-    sys.path.insert(0, str(APP_DIR))
+# Resolve sibling application modules after installed packages, including Bottle.
+sys.path.append(str(APP_DIR))
 spec = importlib.util.spec_from_file_location('generator_app', APP_DIR / 'simple-servicetag-generator.py')
 app_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app_module)
@@ -48,53 +46,89 @@ class IdentifierTests(unittest.TestCase):
                 status, headers, body = get(path)
                 self.assertEqual(status, 200)
                 self.assertIn('application/json', headers['Content-Type'])
-                data = json.loads(body)
-                self.assertEqual(data['count'], 1)
-                item = data['identifiers'][0]
+                result = json.loads(body)
+                self.assertEqual(set(result), {'data', 'meta'})
+                self.assertEqual(result['meta'], {
+                    'count': 1, 'words': 5, 'numbers': 3, 'separator': '-', 'prefix': '', 'suffix': '',
+                })
+                self.assertEqual(len(result['data']), 1)
+                item = result['data'][0]
                 words_and_number = item['long'].split('-')
                 self.assertEqual(len(words_and_number), 6)
                 self.assertEqual(len(words_and_number[-1]), 3)
                 self.assertTrue(words_and_number[-1].isdigit())
                 self.assertEqual(item['short'], ''.join(w[0].upper() for w in words_and_number[:-1]) + '-' + words_and_number[-1])
 
-    def test_leading_zeroes_prefix_and_custom_separator(self):
+    def test_leading_zeroes_affixes_and_custom_separator(self):
+        params = {'words': 2, 'numbers': 3, 'separator': '_', 'prefix': 'Ä-', 'suffix': '-ß'}
+        for path in ('/v2/identifier.json', '/api/v2/identifier.json'):
+            with self.subTest(path=path), \
+                 mock.patch.object(app_module.secrets, 'choice', side_effect=['delta', 'sierra']), \
+                 mock.patch.object(app_module.secrets, 'randbelow', return_value=7):
+                status, _, body = get(path, params)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body), {
+                    'data': [{'long': 'Ä-Delta_Sierra_007-ß', 'short': 'Ä-DS_007-ß'}],
+                    'meta': dict(params, count=1),
+                })
+
+    def test_empty_separator(self):
         with mock.patch.object(app_module.secrets, 'choice', side_effect=['delta', 'sierra']), \
              mock.patch.object(app_module.secrets, 'randbelow', return_value=7):
-            status, _, body = get('/api/v2/identifier.json', {'words': 2, 'numbers': 3, 'separator': '_', 'prefix': 'CASE-'})
+            status, _, body = get('/api/v2/identifier.json', {'words': 2, 'separator': ''})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body)['identifiers'], [{'long': 'CASE-Delta_Sierra_007', 'short': 'CASE-DS_007'}])
+        result = json.loads(body)
+        self.assertEqual(result['data'], [{'long': 'DeltaSierra007', 'short': 'DS007'}])
+        self.assertEqual(result['meta']['separator'], '')
 
     def test_without_numbers(self):
         with mock.patch.object(app_module.secrets, 'choice', side_effect=['delta', 'sierra']):
             status, _, body = get('/v2/identifier.json', {'words': 2, 'numbers': 0})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body)['identifiers'][0], {'long': 'Delta-Sierra', 'short': 'DS'})
+        self.assertEqual(json.loads(body)['data'], [{'long': 'Delta-Sierra', 'short': 'DS'}])
 
     def test_duplicate_short_form_is_regenerated(self):
-        with mock.patch.object(app_module.secrets, 'choice', side_effect=['alfa', 'alfa', 'bravo']):
+        with mock.patch.object(app_module, 'prefixlist_international', ('alfa', 'alpha', 'bravo')), \
+             mock.patch.object(app_module.secrets, 'choice', side_effect=['alfa', 'alpha', 'bravo']):
             status, _, body = get('/v2/identifier.json', {'words': 1, 'numbers': 0, 'count': 2})
         self.assertEqual(status, 200)
-        self.assertEqual([x['short'] for x in json.loads(body)['identifiers']], ['A', 'B'])
+        self.assertEqual(json.loads(body)['data'],
+                         [{'long': 'Alfa', 'short': 'A'}, {'long': 'Bravo', 'short': 'B'}])
+
+    def test_count_exceeding_short_pool_fails_before_drawing(self):
+        with mock.patch.object(app_module.secrets, 'choice') as choice:
+            status, _, body = get('/v2/identifier.json', {'words': 1, 'numbers': 0, 'count': 27})
+        self.assertEqual(status, 400)
+        error = json.loads(body)['error']
+        self.assertEqual(error['code'], 'invalid_combination')
+        self.assertEqual(error['parameter'], 'count')
+        choice.assert_not_called()
 
     def test_excessive_duplicate_draws_fail_cleanly(self):
         with mock.patch.object(app_module.secrets, 'choice', return_value='alfa') as choice:
-            status, _, _ = get('/v2/identifier.json', {'words': 1, 'numbers': 0, 'count': 2})
+            status, _, body = get('/v2/identifier.json', {'words': 1, 'numbers': 0, 'count': 2})
         self.assertEqual(status, 503)
-        self.assertLess(choice.call_count, 100000)
+        self.assertEqual(json.loads(body)['error']['code'], 'generation_exhausted')
+        self.assertEqual(choice.call_count, 1000)
 
     def test_invalid_parameters(self):
         cases = [
             {'words': 'abc'}, {'words': 0}, {'words': 21},
             {'numbers': -1}, {'numbers': 21}, {'numbers': '1.5'},
             {'count': 0}, {'count': 1001}, {'count': 'oops'},
-            {'separator': ''}, {'separator': 'ab'}, {'separator': 'a'},
-            {'prefix': 'a' * 65},
-            {'words': 1, 'numbers': 0, 'count': 27},
+            {'separator': 'ab'}, {'separator': 'a'},
+            {'prefix': 'a' * 65}, {'suffix': 'a' * 65}, {'suffix': '\n'},
         ]
         for params in cases:
             with self.subTest(params=params):
-                self.assertEqual(get('/v2/identifier.json', params)[0], 400)
-        self.assertEqual(get('/v2/identifier.invalid')[0], 400)
+                status, _, body = get('/v2/identifier.json', params)
+                self.assertEqual(status, 400)
+                error = json.loads(body)['error']
+                self.assertEqual(error['code'], 'invalid_parameter')
+                self.assertIn(error['parameter'], params)
+        status, _, body = get('/v2/identifier.invalid')
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(body)['error']['code'], 'unsupported_format')
 
     def test_text_and_csv_are_parseable(self):
         with mock.patch.object(app_module.secrets, 'choice', return_value='delta'), \
@@ -102,7 +136,7 @@ class IdentifierTests(unittest.TestCase):
             status, headers, text = get('/v2/identifier', {'words': 1})
             self.assertEqual(status, 200)
             self.assertIn('text/plain', headers['Content-Type'])
-            self.assertEqual(text.strip(), 'Delta-007 (D-007)')
+            self.assertEqual(text, 'Delta-007 (D-007)\n')
             status, headers, body = get('/v2/identifier.csv', {'words': 1, 'prefix': 'X,"'})
         self.assertEqual(status, 200)
         self.assertIn('text/csv', headers['Content-Type'])
@@ -114,16 +148,24 @@ class IdentifierTests(unittest.TestCase):
             status, headers, body = get('/v2/identifier.xml', {'words': 1, 'prefix': 'A&B-'})
         self.assertEqual(status, 200)
         self.assertIn('application/xml', headers['Content-Type'])
-        result = ET.fromstring(body).find('./identifiers/identifier')
+        root = ET.fromstring(body)
+        result = root.find('./data/item')
         self.assertEqual(result.findtext('long'), 'A&B-Delta-007')
         self.assertEqual(result.findtext('short'), 'A&B-D-007')
+        self.assertEqual(root.findtext('./meta/count'), '1')
+        self.assertEqual(root.findtext('./meta/prefix'), 'A&B-')
+        self.assertEqual(root.findtext('./meta/suffix'), '')
 
     def test_html_escapes_user_input_and_offers_copy(self):
-        status, headers, body = get('/v2/identifier.html', {'prefix': '<script>alert(1)</script>'})
+        params = {'count': 2, 'words': 1, 'numbers': 0, 'prefix': '<script>', 'suffix': '</script>'}
+        with mock.patch.object(app_module.secrets, 'choice', side_effect=['delta', 'sierra']):
+            status, headers, body = get('/v2/identifier.html', params)
         self.assertEqual(status, 200)
         self.assertIn('text/html', headers['Content-Type'])
-        self.assertNotIn('<script>alert(1)</script>', body)
-        self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', body)
+        self.assertNotIn('<script>Delta</script>', body)
+        self.assertIn('&lt;script&gt;Delta&lt;/script&gt;', body)
+        self.assertIn('&lt;script&gt;S&lt;/script&gt;', body)
+        self.assertIn('2 Ergebnisse', body)
         self.assertIn('clipboard', body)
         self.assertIn(".join('\\n')", body)
 
@@ -138,12 +180,12 @@ class PasswordRegressionTests(unittest.TestCase):
              mock.patch.object(app_module.secrets, 'randbelow', return_value=7):
             status, _, body = get('/api/v2/password.json', {'words': 2, 'numbers': 3, 'separator': '_'})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body), {'password': 'Delta_Sierra_007'})
+        self.assertEqual(json.loads(body)['data'], [{'password': 'Delta_Sierra_007'}])
 
     def test_password_without_numbers(self):
         with mock.patch.object(app_module.secrets, 'choice', return_value='delta'):
             status, _, body = get('/v2/password', {'words': 1, 'numbers': 0})
-        self.assertEqual((status, body), (200, 'Delta'))
+        self.assertEqual((status, body), (200, 'Delta\n'))
 
 
 if __name__ == '__main__':

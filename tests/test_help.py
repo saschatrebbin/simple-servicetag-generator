@@ -2,6 +2,7 @@
 
 import json
 import os
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 import shutil
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+from urllib.parse import parse_qsl, urlsplit
 
 from test_identifier import APP_DIR, app_module, get
 
@@ -85,6 +87,96 @@ class HelpTests(unittest.TestCase):
         self.assertEqual(self.assert_json_response('/v2/not-a-generator/help.html', 404),
                          {'error': 'Help information not found.'})
 
+    def test_v2_help_examples_match_json_responses_and_defaults(self):
+        for generator, fields in (
+            ('password', ('password',)),
+            ('identifier', ('short', 'long')),
+            ('nanoid', ('id',)),
+        ):
+            path = '/v2/' + generator
+            help_entry = self.assert_json_response(path + '/help', 200)
+            defaults = {
+                name: parameter['default']
+                for name, parameter in help_entry['parameters'].items()
+            }
+            requests = [example['request'] for example in help_entry['examples']]
+            self.assertIn(path + '.json', requests)
+            for request in requests:
+                with self.subTest(request=request):
+                    target = urlsplit(request)
+                    self.assertEqual(target.path, path + '.json')
+                    params = dict(parse_qsl(target.query, keep_blank_values=True))
+                    expected_meta = defaults.copy()
+                    for name, value in params.items():
+                        parameter_type = help_entry['parameters'][name]['type']
+                        if parameter_type == 'integer':
+                            value = int(value)
+                        elif parameter_type == 'boolean':
+                            values = {'true': True, '1': True, 'yes': True,
+                                      'false': False, '0': False, 'no': False}
+                            value = values.get(value.strip().lower(), defaults[name])
+                        expected_meta[name] = value
+                    if generator == 'nanoid':
+                        group_sizes = {'digits': 10, 'lower': 26, 'upper': 26, 'special': 2}
+                        alphabet_size = 0
+                        for name, size in group_sizes.items():
+                            if expected_meta.pop(name):
+                                alphabet_size += size
+                        expected_meta['alphabet_size'] = alphabet_size
+
+                    status, headers, body = get(target.path, params)
+                    self.assertEqual(status, 200, body)
+                    self.assertIn('application/json', headers['Content-Type'])
+                    response = json.loads(body)
+                    self.assertEqual(set(response), {'data', 'meta'})
+                    self.assertEqual(response['meta'], expected_meta)
+                    items = response['data']
+                    self.assertIsInstance(items, list)
+                    self.assertEqual(len(items), expected_meta['count'])
+                    for item in items:
+                        self.assertEqual(set(item), set(fields))
+                        for value in item.values():
+                            self.assertIsInstance(value, str)
+                            self.assertTrue(value.startswith(expected_meta['prefix']))
+                            self.assertTrue(value.endswith(expected_meta['suffix']))
+                        if generator == 'nanoid':
+                            affix_length = len(expected_meta['prefix']) + len(expected_meta['suffix'])
+                            self.assertEqual(len(item['id']), expected_meta['length'] + affix_length)
+                    self.assertEqual(len({item[fields[0]] for item in items}), len(items))
+
+    def test_v2_help_formats_match_generator_content_types(self):
+        content_types = {
+            'text': 'text/plain', 'json': 'application/json', 'xml': 'application/xml',
+            'csv': 'text/csv', 'html': 'text/html',
+        }
+        for path in EXPECTED_ROUTES:
+            if not path.startswith('/v2/'):
+                continue
+            help_entry = self.assert_json_response(path + '/help', 200)
+            self.assertCountEqual(help_entry['generator_formats'], content_types)
+            for suffix in ('', 'txt', *help_entry['generator_formats']):
+                with self.subTest(path=path, suffix=suffix):
+                    request = path + '.' + suffix if suffix else path
+                    status, headers, _ = get(request)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(headers['Content-Type'].split(';')[0],
+                                     content_types['text' if suffix in ('', 'txt') else suffix])
+
+    def test_v1_help_examples_return_legacy_text_values(self):
+        for path in EXPECTED_ROUTES:
+            if not path.startswith('/v1/'):
+                continue
+            with self.subTest(path=path):
+                help_entry = self.assert_json_response(path + '/help', 200)
+                self.assertEqual(help_entry['parameters'], {})
+                self.assertEqual(help_entry['generator_formats'], ['text'])
+                self.assertTrue(help_entry['examples'])
+                for example in help_entry['examples']:
+                    status, headers, body = get(example['request'])
+                    self.assertEqual(status, 200)
+                    self.assertEqual(headers['Content-Type'], 'text/html; charset=UTF-8')
+                    self.assertRegex(body, r'^\S+\Z')
+
     def test_html_overview_links_to_every_function_and_aliases_render_the_same_help(self):
         status, headers, body = get('/help.html')
         self.assertEqual(status, 200)
@@ -100,6 +192,12 @@ class HelpTests(unittest.TestCase):
                 self.assertEqual(canonical[0], 200)
                 self.assertIn('text/html', canonical[1]['Content-Type'])
                 self.assertIn('href="/help.html"', canonical[2])
+                notes = self.assert_json_response(path + '/help', 200)['notes']
+                self.assertTrue(notes)
+                self.assertIn('<h2>Notes</h2>', canonical[2])
+                rendered = unescape(canonical[2])
+                for note in notes:
+                    self.assertIn(f'<li>{note}</li>', rendered)
                 for alias in aliases:
                     self.assertEqual(get(alias + '/help.html'), canonical)
         nano = get('/v2/nanoid/help.html')[2]
@@ -141,7 +239,7 @@ class HelpTests(unittest.TestCase):
                     self.assertEqual(get('/v1/servicetag')[0], 200)
                     status, _, body = get('/v2/nanoid.json', {'length': 3})
                     self.assertEqual(status, 200)
-                    self.assertEqual(len(json.loads(body)['ids'][0]), 3)
+                    self.assertEqual(len(json.loads(body)['data'][0]['id']), 3)
 
     def test_application_starts_without_the_help_file(self):
         bootstrap = '''\nimport runpy\nimport sys\nfrom unittest import mock\nsys.path.insert(0, sys.argv[1])\nimport bottle\nwith mock.patch.object(bottle, "run") as start:\n    runpy.run_path(sys.argv[2], run_name="__main__")\n    assert start.called\n'''

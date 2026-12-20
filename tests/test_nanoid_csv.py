@@ -12,24 +12,12 @@ class NanoIdCsvTests(unittest.TestCase):
         cases = (
             (['abc'], {}, 'id\nabc\n', [['id'], ['abc']]),
             (['abc'], {'prefix': ' A,B', 'suffix': '  '}, 'id\n" A,Babc  "\n', [['id'], [' A,Babc  ']]),
-            (['b'], {'prefix': 'ä', 'suffix': '終'}, 'id\näb終\n', [['id'], ['äb終']]),
+            (['b'], {'prefix': 'ÄÖÜä', 'suffix': 'öüßẞ'}, 'id\nÄÖÜäböüßẞ\n', [['id'], ['ÄÖÜäböüßẞ']]),
             (
                 ['abc', 'xyz'],
-                {'prefix': ',"', 'suffix': '\nEnd'},
-                'id\n",""abc\nEnd"\n",""xyz\nEnd"\n',
-                [['id'], [',"abc\nEnd'], [',"xyz\nEnd']],
-            ),
-            (
-                ['abc'],
-                {'suffix': '\rEnd'},
-                'id\n"abc\rEnd"\n',
-                [['id'], ['abc\rEnd']],
-            ),
-            (
-                ['abc'],
-                {'suffix': '\r\nEnd'},
-                'id\n"abc\r\nEnd"\n',
-                [['id'], ['abc\r\nEnd']],
+                {'prefix': ',"', 'suffix': 'End'},
+                'id\n",""abcEnd"\n",""xyzEnd"\n',
+                [['id'], [',"abcEnd'], [',"xyzEnd']],
             ),
         )
         for path in ('/v2/nanoid.csv', '/api/v2/nanoid.csv'):

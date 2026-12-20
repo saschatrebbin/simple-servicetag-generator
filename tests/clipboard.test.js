@@ -13,72 +13,151 @@ const partial = fs.readFileSync(
 const match = partial.match(/^\s*<script>\s*([\s\S]*?)\s*<\/script>\s*$/);
 assert.ok(match, 'the shared partial must contain one static script');
 
-function environment() {
-    const values = {
-        'id-0': '  first & <id>  ',
-        'id-1': ' second  id ',
-        'long-0': '  long & <one>  ',
-        'short-0': ' short 1 ',
-        'long-1': ' long  two ',
-        'short-1': '  short2  '
+const values = {
+    'password-0': '  ÄÖÜäöüßẞ & <>"\'  ',
+    'password-1': ' second  password ',
+    'id-0': '  first & <id>  ',
+    'id-1': ' second  id ',
+    'long-0': '  long & <one>  ',
+    'short-0': ' short 1 ',
+    'long-1': ' long  two ',
+    'short-1': '  short2  '
+};
+
+function button(copy, index) {
+    return {
+        dataset: index === undefined ? {copy} : {copy, index: String(index)},
+        hidden: true,
+        textContent: index === undefined ? 'Copy all' : 'Copy',
+        classList: new Set(),
+        nextElementSibling: {textContent: '', classList: new Set()},
+        addEventListener(event, listener) {
+            assert.equal(event, 'click');
+            this.click = listener;
+        }
     };
-    const elements = Object.fromEntries(Object.entries(values).map(([id, text]) => [
-        id, { textContent: text, innerText: 'incorrect collapsed value', style: {} }
-    ]));
+}
+
+function environment(...buttons) {
     const writes = [];
-    const timers = [];
+    const timers = new Map();
+    const navigator = {clipboard: {async writeText(text) { writes.push(text); }}};
     const context = {
         document: {
             getElementById(id) {
-                assert.ok(elements[id], `unknown element ${id}`);
-                return elements[id];
+                assert.ok(id in values, 'unknown element ' + id);
+                return {textContent: values[id], innerText: 'incorrect collapsed value'};
             },
             querySelectorAll(selector) {
-                if (selector === '.id-value') return [elements['id-0'], elements['id-1']];
-                if (selector === '.identifier-list li') return [{}, {}];
-                throw new Error(`unexpected selector ${selector}`);
+                assert.equal(selector, 'button.copy-btn');
+                return buttons;
             }
         },
-        navigator: { clipboard: { writeText(text) { writes.push(text); return Promise.resolve(); } } },
-        setTimeout(callback) { timers.push(callback); }
+        navigator,
+        setTimeout(callback, ms) {
+            assert.equal(ms, 2000);
+            timers.set(callback, callback);
+            return callback;
+        },
+        clearTimeout(id) { timers.delete(id); }
     };
-    vm.runInNewContext(match[1], context, { filename: 'clipboard.tpl' });
-    return { context, elements, timers, values, writes };
+    for (const item of buttons) {
+        for (const el of [item, item.nextElementSibling]) {
+            el.classList.remove = el.classList.delete;
+        }
+    }
+    vm.runInNewContext(match[1], context, {filename: 'clipboard.tpl'});
+    assert.ok(buttons.every(item => !item.hidden));
+    assert.deepEqual(writes, [], 'initialization must not copy anything');
+    return {navigator, timers, writes};
 }
 
-test('copy one Nano ID preserves all spaces and shows feedback', async () => {
-    const { context, elements, timers, values, writes } = environment();
-    context.copyOne(1);
-    await Promise.resolve();
-    assert.deepEqual(writes, [values['id-1']]);
-    assert.equal(elements['id-1'].style.background, '#d4edda');
-    timers[0]();
-    assert.equal(elements['id-1'].style.background, '');
+for (const [action, prefix] of [['password', 'password'], ['nano', 'id']]) {
+    test(action + ' preserves exact individual values and joins rows in document order', async () => {
+        const first = button(action, 1);
+        const second = button(action, 0);
+        const all = button(action);
+        const {writes} = environment(first, second, all);
+        const a = values[prefix + '-1'];
+        const b = values[prefix + '-0'];
+        await first.click();
+        await second.click();
+        await all.click();
+        assert.deepEqual(writes, [a, b, a + '\n' + b]);
+    });
+}
+
+test('identifier copies long, short, both, and all without repeating rows', async () => {
+    const long = button('long', 0);
+    const short = button('short', 0);
+    const both = button('both', 0);
+    const all = button('both');
+    const {writes} = environment(long, short, both, button('both', 1), all);
+    for (const item of [long, short, both, all]) await item.click();
+    const row = i => values['long-' + i] + ' (' + values['short-' + i] + ')';
+    assert.deepEqual(writes, [values['long-0'], values['short-0'], row(0), row(0) + '\n' + row(1)]);
 });
 
-test('copy all Nano IDs preserves their contents and line separation', () => {
-    const { context, values, writes } = environment();
-    context.copyAllNano();
-    assert.deepEqual(writes, [values['id-0'] + '\n' + values['id-1']]);
+test('success follows the write and resets independently after two seconds', async () => {
+    const one = button('nano', 0);
+    const all = button('nano');
+    const {timers} = environment(one, all);
+    const write = all.click();
+    assert.equal(all.textContent, 'Copy all');
+    await write;
+    assert.equal(all.textContent, 'Copied!');
+    assert.equal(all.nextElementSibling.textContent, 'Copied!');
+    assert.ok(all.classList.has('copy-success'));
+    assert.equal(one.textContent, 'Copy');
+    await one.click();
+    assert.equal(timers.size, 2);
+    timers.values().next().value();
+    assert.equal(all.textContent, 'Copy all');
+    assert.equal(all.nextElementSibling.textContent, '');
+    assert.ok(!all.classList.has('copy-success'));
+    assert.equal(one.textContent, 'Copied!');
 });
 
-test('copy identifier long, short, and both preserves their contents', () => {
-    const { context, values, writes } = environment();
-    context.copyValue(0, 'long');
-    context.copyValue(0, 'short');
-    context.copyValue(0, 'both');
-    assert.deepEqual(writes, [
-        values['long-0'],
-        values['short-0'],
-        values['long-0'] + ' (' + values['short-0'] + ')'
-    ]);
-});
+for (const [reason, clipboard] of [
+    ['unavailable', undefined],
+    ['missing method', {}],
+    ['denied', {async writeText() { throw new Error('Permission denied'); }}],
+    ['synchronous failure', {writeText() { throw new Error('Write failed'); }}]
+]) {
+    test(reason + ' shows only a manual copy hint and allows retry', async () => {
+        const item = button('password', 0);
+        const feedback = item.nextElementSibling;
+        const {navigator, timers} = environment(item);
+        const working = navigator.clipboard;
+        navigator.clipboard = clipboard;
+        await item.click();
+        assert.equal(feedback.textContent, 'Could not copy. Please select and copy the value manually.');
+        assert.ok(feedback.classList.has('copy-error'));
+        assert.equal(item.textContent, 'Copy');
+        assert.equal(timers.size, 0);
+        navigator.clipboard = working;
+        await item.click();
+        assert.ok(!feedback.classList.has('copy-error'));
+        assert.equal(feedback.textContent, 'Copied!');
+    });
+}
 
-test('copy all identifiers preserves their contents and line separation', () => {
-    const { context, values, writes } = environment();
-    context.copyAllIdentifiers();
-    assert.deepEqual(writes, [
-        values['long-0'] + ' (' + values['short-0'] + ')\n' +
-        values['long-1'] + ' (' + values['short-1'] + ')'
-    ]);
+test('retry cancels the previous timer and ignores both late errors and late successes', async () => {
+    const item = button('password', 0);
+    const {navigator, timers} = environment(item);
+    await item.click();
+    assert.equal(timers.size, 1);
+    const pending = [];
+    navigator.clipboard.writeText = () => new Promise((resolve, reject) => pending.push({resolve, reject}));
+    const first = item.click();
+    const second = item.click();
+    const third = item.click();
+    assert.equal(timers.size, 0);
+    pending[2].resolve();
+    await third;
+    pending[0].reject(new Error('late error'));
+    pending[1].resolve();
+    await Promise.all([first, second]);
+    assert.equal(item.nextElementSibling.textContent, 'Copied!');
+    assert.equal(timers.size, 1);
 });

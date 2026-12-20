@@ -1,4 +1,4 @@
-% include('partials/header.tpl', title='API Error', lang='en', page_class='help-page')
+% include('partials/header.tpl', title='API Error', page_class='help-page')
 <main>
     <h1>API Error</h1>
     <p><code>{{error['code']}}</code></p>

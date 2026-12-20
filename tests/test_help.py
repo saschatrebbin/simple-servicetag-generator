@@ -181,6 +181,7 @@ class HelpTests(unittest.TestCase):
         status, headers, body = get('/help.html')
         self.assertEqual(status, 200)
         self.assertIn('text/html', headers['Content-Type'])
+        self.assertIn('<html lang="en">', body)
         parser = LinkParser()
         parser.feed(body)
         self.assertTrue(parser.has_viewport)
@@ -191,6 +192,7 @@ class HelpTests(unittest.TestCase):
                 canonical = get(path + '/help.html')
                 self.assertEqual(canonical[0], 200)
                 self.assertIn('text/html', canonical[1]['Content-Type'])
+                self.assertIn('<html lang="en">', canonical[2])
                 self.assertIn('href="/help.html"', canonical[2])
                 notes = self.assert_json_response(path + '/help', 200)['notes']
                 self.assertTrue(notes)

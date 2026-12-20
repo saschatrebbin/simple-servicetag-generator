@@ -1,4 +1,4 @@
-% include('partials/header.tpl', title=entry['name'] + ' - API Help', lang='en', page_class='help-page')
+% include('partials/header.tpl', title=entry['name'] + ' - API Help', page_class='help-page')
 <main>
     <nav aria-label="API help"><a href="/help.html">All API functions</a></nav>
     <h1>{{entry['name']}}</h1>

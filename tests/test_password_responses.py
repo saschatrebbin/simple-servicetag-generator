@@ -92,14 +92,15 @@ class PasswordResponseTests(unittest.TestCase):
                 })
             self.assertEqual(status, 200)
             self.assertEqual(headers['Content-Type'], 'text/html; charset=utf-8')
-            self.assertIn('<title>Generated Password</title>', body)
+            self.assertIn('<title>Generated Passwords</title>', body)
             self.assertIn('<body class="password-page">', body)
             self.assertIn('<p class="meta">2 passwords</p>', body)
-            values = re.findall(r'<div class="password">([^<]*)</div>', body)
+            values = re.findall(r'<div class="password" id="password-\d+">([^<]*)</div>', body)
             self.assertEqual([unescape(value) for value in values],
                              [prefix + word + suffix for word in ('Alfa', 'Bravo')])
-            self.assertNotIn('<button', body)
-            self.assertNotIn('<script', body)
+            self.assertEqual(body.count('data-copy="password"'), 3)
+            self.assertIn('>Copy all</button>', body)
+            self.assertNotIn('<b>', body)
 
     def test_json_errors(self):
         cases = (

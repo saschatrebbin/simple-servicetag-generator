@@ -62,6 +62,9 @@ def parse(body):
 
 class HtmlRenderingTests(unittest.TestCase):
     def test_copy_actions_and_targets(self):
+        # Hidden controls become usable only when the shared script runs.
+        script = (Path(__file__).resolve().parents[1] / 'app/templates/partials/clipboard.tpl'
+                  ).read_text(encoding='utf-8').strip()
         generators = {
             'password': ('Password', ('password',), ('password',)),
             'nanoid': ('Nano ID', ('id',), ('nano',)),
@@ -90,6 +93,8 @@ class HtmlRenderingTests(unittest.TestCase):
                     self.assertTrue(all(text.startswith(params['prefix']) and
                                         text.endswith(params['suffix'])
                                         for text in page.results.values()))
+                    self.assertEqual(page.tags.count('script'), 1)
+                    self.assertIn(script, body)
                     self.check_buttons(page, actions, count)
 
     def check_buttons(self, page, actions, count):

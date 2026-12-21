@@ -123,7 +123,7 @@ Generator randomness, entropy, collision limits, and suitable-use considerations
 
 The GitHub Actions validation workflow runs for pull requests targeting `main` and pushes to `main`. It runs the test suite under Python 3.14 and Node.js 24, then builds a temporary local image without publishing it. The [smoke test](../ci/smoke-container.sh) checks `/health`, V2 Identifier JSON, the three V2 HTML pages, a two-password JSON batch and Nano ID CSV quoting.
 
-The separate candidate workflow runs on explicit request for a selected source branch. It records a build identifier, source commit and registry digest, and sets `:candidate` only after testing the image. After manual testing and owner approval on a pull request, a merged-PR workflow checks the candidate and image inputs and promotes the same digest to `:stable` and the compatibility alias `:master`. A merge without an explicit candidate approval does not publish an image. See [container candidates and releases](workflows.md#container-candidates-and-releases).
+The separate candidate workflow runs on explicit request for a selected source branch. It records a build identifier, source commit and registry digest, and sets `:candidate` only after testing the image. After manual testing and owner approval on a pull request, a merged-PR workflow checks the candidate and image inputs and promotes the same digest to `:stable` and the compatibility alias `:master`. A merge without an explicit candidate approval does not publish an image. See [container candidates and releases](workflows.md#container-candidates-and-releases). Updating a running installation requires a [separate deployment request](workflows.md#deployment-and-rollback).
 
 ```mermaid
 flowchart TD
@@ -152,7 +152,7 @@ Before the candidate and promotion workflow for [issue #36](https://github.com/s
 - [API conventions](api-conventions.md)
 - [V2 migration guide](api-v2-migration.md)
 - [Cryptographic foundations and limitations](cryptography.md)
-- [Decision workflow](workflows.md)
+- [Project workflows](workflows.md)
 - [README](../README.md)
 
 

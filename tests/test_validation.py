@@ -1,6 +1,7 @@
 """V2 parameter validation using Bottle's actual WSGI query decoding."""
 import string
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlencode
 
 from test_identifier import app_module
@@ -29,9 +30,29 @@ class ValidationTests(unittest.TestCase):
         common = dict(count=1, prefix='', suffix='')
         for generator, words in (('password', 2), ('identifier', 5)):
             self.assertEqual(parse(generator, query()),
-                             dict(common, words=words, numbers=3, separator='-'))
+                             dict(common, words=words, numbers=3, separator='-', wordlist='international'))
         self.assertEqual(parse('nanoid', query()),
                          dict(common, length=21, digits=True, lower=True, upper=True, special=False))
+
+    def test_wordlist_selection(self):
+        for generator in WORD_GENERATORS:
+            for value in ('international', 'INTERNATIONAL', '  InTerNaTioNal\t'):
+                self.assertEqual(parse(generator, query(wordlist=value)), parse(generator, query()))
+            for value in ('', ' \t', 'de', 'german', 'din', 'unknown', '../international'):
+                self.assert_invalid(generator, 'wordlist', value)
+
+    def test_wordlist_uses_registered_ids_and_preserves_affixes(self):
+        registry = {'test-2022': object(), 'test-2022-ascii': object()}
+        with patch('wordlists.get_wordlist', side_effect=registry.get):
+            for generator in WORD_GENERATORS:
+                for name in ('test-2022', 'test-2022-ascii'):
+                    params = dict(words=3, numbers=0, count=2, separator='', prefix=' Ä ', suffix=' ß ')
+                    result = parse(generator, query(wordlist=f' {name.upper()} ', **params))
+                    self.assertEqual(result, dict(params, wordlist=name))
+
+    def test_nanoid_ignores_wordlist(self):
+        for value in ('', 'unknown', b'\xff', 'international'):
+            self.assertEqual(parse('nanoid', query(wordlist=value)), parse('nanoid', query()))
 
     def test_integer_bounds_and_invalid_values(self):
         for generators, name, low, high in (

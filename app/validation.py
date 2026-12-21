@@ -1,6 +1,7 @@
 """Decode and validate Bottle query parameters for the V2 generators."""
 import string
 
+import wordlists
 from errors import ApiError
 
 
@@ -52,6 +53,13 @@ def _separator(query):
     return value
 
 
+def _wordlist(query):
+    value = _value(query, 'wordlist', wordlists.DEFAULT_ID).strip().lower()
+    if wordlists.get_wordlist(value) is None:
+        raise ApiError('invalid_parameter', "'wordlist' must name an available word list.", 'wordlist')
+    return value
+
+
 def _boolean(query, name, default):
     value = _value(query, name, '').strip().lower()
     if value in ('true', '1', 'yes'):
@@ -76,4 +84,5 @@ def parse(generator, query):
         params['words'] = _integer(query, 'words', _WORD_DEFAULTS[generator], 1, 20)
         params['numbers'] = _integer(query, 'numbers', 3, 0, 20)
         params['separator'] = _separator(query)
+        params['wordlist'] = _wordlist(query)
     return params

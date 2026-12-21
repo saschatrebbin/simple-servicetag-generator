@@ -53,6 +53,9 @@ def _read(path):
         raise ValueError('Expected an object with an entries array')
     for key in ('id', 'name', 'source', 'version'):
         _text(data.get(key))
+    # Query selection lowercases IDs. Reject unreachable or shadowed names.
+    if data['id'] != data['id'].lower():
+        raise ValueError('Expected a lowercase word list ID')
     entries = []
     for item in data['entries']:
         if not isinstance(item, dict):

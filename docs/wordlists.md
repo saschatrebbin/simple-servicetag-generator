@@ -21,7 +21,7 @@ Only synthetic test data exercises the additional symbols and derivation. No DIN
 
 ## Adding a list
 
-1. Record provenance, edition, permissions for distribution and adaptations, and any required notices. Give a new edition its own ID.
+1. Record provenance, edition, permissions for distribution and adaptations, and any required notices. Give a new edition its own lowercase ID.
 2. Follow the [storage decision](decisions/0027-word-list-storage.md). Register a reviewed source explicitly in [wordlists.py](../app/wordlists.py). Derive variants from their source during loading and check the resulting IDs, sizes and symbol sets.
 3. Check that no word is the prefix of another. This ensures that a sequence can be distinguished even with no separator. Test the smallest impossible batch and the largest valid batch for small pools.
 4. Update both help entries, [selection documentation](decisions/0026-word-list-selection.md), format tests and container checks. Verify the image from another working directory and check that all affected files are covered by the release policy.

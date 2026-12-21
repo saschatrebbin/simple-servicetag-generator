@@ -61,7 +61,8 @@ class WordListTests(unittest.TestCase):
             load_wordlists([self.path])
 
     def test_invalid_metadata_and_duplicate_ids(self):
-        bad = [None, [], dict(self.sample, id='international')]
+        bad = [None, [], dict(self.sample, id='international'),
+               dict(self.sample, id='INTERNATIONAL'), dict(self.sample, id='MixedCase')]
         for key in self.sample:
             partial = self.sample.copy()
             del partial[key]

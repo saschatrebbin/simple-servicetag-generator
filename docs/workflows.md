@@ -237,7 +237,16 @@ first landed a temporary check for both schemas on `main`.
 [PR #46](https://github.com/saschatrebbin/simple-servicetag-generator/pull/46)
 then restored a strict check for `data` with the API change.
 
-The workflow runs the source tests, builds the image once, and smoke-tests that image. It then publishes a unique `build-[run-id]-[attempt]` tag, pulls the resulting registry digest and smoke-tests that digest. Only after the checks pass does it point `:candidate` at that digest. A failed build can leave its unique build tag in the registry if failure occurs after the push; it does not become the new candidate. Existing candidate tags remain available until deliberately changed.
+The candidate workflow uses four fresh runners. Only the publisher has package write access.
+
+1. **Request** validates the request on the trusted workflow revision, resolves the branch once and records its commit, workflow blob and build ID.
+2. **Test** installs dependencies and runs the selected commit's tests with read access.
+3. **Build** checks out the same commit afresh, builds once and runs the trusted smoke test. It saves that image and passes its artifact ID, archive SHA-256 and Docker image ID to the publisher.
+4. **Publish** checks out only the trusted revision and downloads the specified artifact from this run. It verifies the attempt and checksum before loading, then checks the image ID and source, build and workflow labels before login. It pushes the unique `build-[run-id]-[attempt]` tag, resolves and pulls the registry digest and checks the image identity again without running the container. Only then does it move and verify `:candidate`.
+
+If a handoff check fails, inspect the failed step and rerun **all jobs** after addressing the cause. A partial rerun can reuse a build ID from another attempt and will be rejected. Check which source commit the new request resolved. A failure after pushing can leave a build tag behind. Check the registry if the final tag update fails.
+
+For [#61](https://github.com/saschatrebbin/simple-servicetag-generator/issues/61), merge the infrastructure change separately without a release comment. The PR image check exercises the archive round trip without publishing. Use the first subsequent candidate on main to verify the four jobs, artifact transfer and registry result. An older candidate's workflow fingerprint cannot authorize promotion across this change.
 
 The workflow run summary records the source commit, build ID, image digest, and exact pull reference. Test this particular digest in the target environment. The `:candidate` tag may subsequently move to another build, so it is not by itself a durable choice of the tested image. Build tags are also mutable registry references; retain the recorded digest and verify it when promoting. There is no automatic cleanup policy.
 

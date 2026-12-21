@@ -5,6 +5,7 @@ into shell commands without validating them here first.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -15,7 +16,8 @@ from pathlib import Path
 
 BUILD = r"build-([0-9]+)-([0-9]+)"
 SHA = r"[0-9a-f]{40}"
-DIGEST = r"sha256:[0-9a-f]{64}"
+CHECKSUM = r"[0-9a-f]{64}"
+DIGEST = rf"sha256:{CHECKSUM}"
 APPROVAL = re.compile(
     rf"/release-candidate build=({BUILD}) digest=({DIGEST}) head=({SHA})"
 )
@@ -122,6 +124,45 @@ def validate_run(run, build_id):
         raise PolicyError("The selected candidate workflow attempt did not complete successfully")
 
 
+def validate_identity(image_id, build_id, source, pipeline):
+    match = re.fullmatch(BUILD, build_id)
+    if not match or match.groups() != (os.getenv("GITHUB_RUN_ID"), os.getenv("GITHUB_RUN_ATTEMPT")):
+        raise PolicyError("Build identifier does not match this workflow attempt")
+    if not re.fullmatch(DIGEST, image_id):
+        raise PolicyError("Expected a full Docker image ID")
+    if not re.fullmatch(SHA, source) or not re.fullmatch(SHA, pipeline):
+        raise PolicyError("Expected full source and workflow SHAs")
+
+
+def validate_archive(archive, checksum):
+    if not re.fullmatch(CHECKSUM, checksum):
+        raise PolicyError("Expected a SHA-256 archive checksum")
+    # Check the transferred bytes before Docker parses the archive.
+    with Path(archive).open("rb") as stream:
+        digest = hashlib.sha256()
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    if digest.hexdigest() != checksum:
+        raise PolicyError("Candidate archive checksum mismatch")
+
+
+def validate_image(images, image_id, build_id, source, pipeline):
+    if not isinstance(images, list) or len(images) != 1 or not isinstance(images[0], dict):
+        raise PolicyError("Expected exactly one inspected image")
+    if images[0].get("Id") != image_id:
+        raise PolicyError("Loaded image ID differs from the tested image")
+    config = images[0].get("Config")
+    expected = {
+        "org.opencontainers.image.revision": source,
+        "io.github.servicetag.build": build_id,
+        "io.github.servicetag.pipeline": pipeline,
+    }
+    # The base image can supply unrelated labels.
+    labels = config.get("Labels") if isinstance(config, dict) else None
+    if not isinstance(labels, dict) or any(labels.get(key) != value for key, value in expected.items()):
+        raise PolicyError("Loaded image labels differ from the expected candidate labels")
+
+
 def git(*args):
     result = subprocess.run(["git", *args], text=True, capture_output=True, check=False)
     if result.returncode:
@@ -164,6 +205,15 @@ def main():
     run = sub.add_parser("check-run")
     run.add_argument("--run", required=True)
     run.add_argument("--build-id", required=True)
+    handoff = sub.add_parser("check-handoff")
+    handoff.add_argument("--archive", required=True)
+    handoff.add_argument("--checksum", required=True)
+    image = sub.add_parser("check-image")
+    for command in (handoff, image):
+        command.add_argument("--image-id", required=True)
+        command.add_argument("--build-id", required=True)
+        command.add_argument("--source", required=True)
+        command.add_argument("--pipeline", required=True)
     source = sub.add_parser("check-source")
     source.add_argument("--source", required=True)
     source.add_argument("--target", required=True)
@@ -181,6 +231,12 @@ def main():
             output({"requested": "true" if found else "false", **(found or {})})
         elif args.command == "check-run":
             validate_run(json.loads(Path(args.run).read_text(encoding="utf-8")), args.build_id)
+        elif args.command in ("check-handoff", "check-image"):
+            validate_identity(args.image_id, args.build_id, args.source, args.pipeline)
+            if args.command == "check-handoff":
+                validate_archive(args.archive, args.checksum)
+            else:
+                validate_image(json.load(sys.stdin), args.image_id, args.build_id, args.source, args.pipeline)
         else:
             validate_source(args.source, args.target, args.pipeline)
     except (PolicyError, OSError, KeyError, json.JSONDecodeError) as exc:

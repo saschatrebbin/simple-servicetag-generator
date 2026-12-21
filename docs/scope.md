@@ -22,6 +22,8 @@ The service is not intended to replace a dedicated password generator or passwor
 
 ## API output and interfaces
 
+V2 Password and Identifier accept a bundled [word list](wordlists.md) by name. Only `international` is available. The German data and its ASCII derivative await clearance for redistribution. User uploads, external lookups and custom files are outside scope. A public list catalogue and detail API are tracked separately in [#53](https://github.com/saschatrebbin/simple-servicetag-generator/issues/53).
+
 The API is the main interface. All three V2 generators share text, JSON, XML, CSV and HTML output conventions. V1 preserves its single-value responses and existing paths, including aliases. Help and health have their own contracts. See the [API conventions](api-conventions.md) for the formats and version policy.
 
 HTML pages should support existing API functionality, for example by presenting a generated result or making it easier to copy. An independent interactive application belongs in a separate web app that may use this API. For example, a page that accepts a word and spells out each letter using an alphabet would be a separate application feature, not merely a presentation of a generated result.

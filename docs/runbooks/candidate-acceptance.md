@@ -69,6 +69,18 @@ for generator in ("identifier", "password"):
     rows = result["data"]
     assert len(rows) == result["meta"]["count"] == 2
     assert rows[0] != rows[1]
+    explicit = json.loads(read(f"/api/v2/{generator}.json?wordlist=%20INTERNATIONAL%20"))
+    for response in (result, explicit):
+        assert response["meta"]["wordlist"] == "international"
+        assert response["meta"]["wordlist_size"] == 26
+    try:
+        read(f"/v2/{generator}.json?wordlist=unknown")
+    except HTTPError as error:
+        assert error.code == 400
+        details = json.load(error)["error"]
+        assert (details["code"], details["parameter"]) == ("invalid_parameter", "wordlist")
+    else:
+        raise AssertionError("Unknown word list accepted")
 header, row = csv.reader(io.StringIO(read("/v2/nanoid.csv?prefix=A%2CB")))
 assert header == ["id"] and len(row) == 1 and row[0].startswith("A,B")
 try:
@@ -82,6 +94,8 @@ PY
 ```
 
 ## Check browser copy controls
+
+On Password and Identifier pages, verify that the displayed list name stays outside both individual and batch clipboard values.
 
 For HTML changes, use the public HTTPS origin on a desktop and a real phone.
 Record the device, browser and outcome only. Keep generated values out of

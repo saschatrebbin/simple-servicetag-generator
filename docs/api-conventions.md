@@ -31,8 +31,8 @@ JSON and XML keep the collection structure for one result. In JSON, numeric meta
 
 | Generator | Result fields and CSV columns, in order | Metadata fields |
 |---|---|---|
-| Password | `password` | `count`, `words`, `numbers`, `separator`, `prefix`, `suffix` |
-| Identifier | `long`, `short` | `count`, `words`, `numbers`, `separator`, `prefix`, `suffix` |
+| Password | `password` | `count`, `words`, `numbers`, `separator`, `prefix`, `suffix`, `wordlist`, `wordlist_size` |
+| Identifier | `long`, `short` | `count`, `words`, `numbers`, `separator`, `prefix`, `suffix`, `wordlist`, `wordlist_size` |
 | Nano ID | `id` | `count`, `length`, `alphabet_size`, `prefix`, `suffix` |
 
 Metadata describes the effective settings. For Nano ID, `alphabet_size` reports the number of characters enabled by the alphabet flags.
@@ -43,6 +43,7 @@ Metadata describes the effective settings. For Nano ID, `alphabet_size` reports 
 |---|---|---|---|
 | All | `count` | 1 | Integer from 1 through 1,000. |
 | All | `prefix`, `suffix` | Empty | Up to 64 decoded characters each. |
+| Password, Identifier | `wordlist` | `international` | A [bundled name](wordlists.md), ignoring case and surrounding whitespace. |
 | Password, Identifier | `words` | 2 for Password, 5 for Identifier | Integer from 1 through 20. |
 | Password, Identifier | `numbers` | 3 | Integer from 0 through 20. |
 | Password, Identifier | `separator` | `-` | Empty, one ASCII space or one ASCII punctuation character. |
@@ -51,7 +52,9 @@ Metadata describes the effective settings. For Nano ID, `alphabet_size` reports 
 
 Affixes are literal. They may contain printable ASCII (U+0020–U+007E) and `ÄÖÜäöüßẞ`. The service decodes UTF-8 before counting characters and preserves spaces. URL-encode query values, including reserved characters such as `&`, `#` and `+`. Include any desired punctuation in the affix itself. Both identifier forms receive the same affixes.
 
-Password and Identifier draw words independently with replacement. The separator joins words and the digit block. The short identifier joins its initials directly and uses the separator before the digit block. Leading zeroes are preserved, and `numbers=0` omits both the digit block and its preceding separator. Nano ID generates an ungrouped random portion from the enabled character groups (`0–9`, `a–z`, `A–Z` and `-_`). At least one group must be enabled. An unrelated query parameter, such as `separator` on Nano ID, is ignored.
+Omitting `wordlist` selects `international` (26 entries). Empty, whitespace-only, unknown or invalid UTF-8 names return HTTP 400 with `invalid_parameter` for `wordlist`. JSON and XML always include the canonical name and entry count for these two generators. HTML displays the name separately from copied values. V1 and Nano ID ignore the parameter.
+
+Password and Identifier draw words independently with replacement. The separator joins words and the digit block. The short identifier joins the selected entries’ explicit symbols directly and uses the separator before the digit block. Leading zeroes are preserved, and `numbers=0` omits both the digit block and its preceding separator. Nano ID generates an ungrouped random portion from the enabled character groups (`0–9`, `a–z`, `A–Z` and `-_`). At least one group must be enabled. An unrelated query parameter, such as `separator` on Nano ID, is ignored.
 
 A batch is distinct within a successful response. Password compares the rendered passwords, Identifier compares the short forms, and Nano ID compares the random portions. The service checks feasibility before drawing, discards duplicates and bounds retries. Fixed affixes add no choices. A request exceeding the result space fails with 400. Retry exhaustion returns 503 without partial results. The service keeps no history across requests or installations.
 

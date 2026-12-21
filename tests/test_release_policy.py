@@ -115,6 +115,8 @@ class SourceComparisonTests(unittest.TestCase):
         self.write("app/requirements.txt", "bottle\n")
         self.write("app/simple-servicetag-generator.py", "print('source')\n")
         self.write("app/validation.py", "# validation\n")
+        self.write("app/wordlists.py", "# word lists\n")
+        self.write("app/wordlists/international.json", "{}\n")
         self.write("app/errors.py", "# errors\n")
         self.write("app/formats.py", "# formats\n")
         self.write("app/api-help.json", '{"example": {}}\n')
@@ -153,8 +155,10 @@ class SourceComparisonTests(unittest.TestCase):
         with self.assertRaises(policy.PolicyError):
             policy.validate_source(self.source, target, self.pipeline)
 
-    def test_changed_runtime_module_rejects_an_older_candidate(self):
-        for path in ("app/validation.py", "app/errors.py", "app/formats.py"):
+    def test_changed_runtime_input_rejects_an_older_candidate(self):
+        for path in ("app/validation.py", "app/errors.py", "app/formats.py",
+                     "app/wordlists.py", "app/wordlists/international.json",
+                     "app/wordlists/new.json"):
             with self.subTest(path=path):
                 source = self.run_git("rev-parse", "HEAD")
                 self.write(path, "# changed\n")

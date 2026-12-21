@@ -20,5 +20,16 @@ curl --fail --silent 'http://127.0.0.1:3000/api/v2/nanoid.html?prefix=%3Cb%3E' |
 curl --fail --silent 'http://127.0.0.1:3000/api/v2/identifier.html' | python3 -c 'import sys; page = sys.stdin.read(); assert "identifier-list" in page and "clipboard" in page'
 curl --fail --silent 'http://127.0.0.1:3000/api/v2/password.html?words=2&numbers=0&separator=%3C' | python3 -c 'import sys; page = sys.stdin.read(); assert "Generated Password" in page and "&lt;" in page'
 
-curl --fail --silent 'http://127.0.0.1:3000/v2/password.json?count=2' | python3 -c 'import json, sys; batch = json.load(sys.stdin); assert batch["meta"]["count"] == 2 and len({item["password"] for item in batch["data"]}) == 2'
+curl --fail --silent 'http://127.0.0.1:3000/v2/password.json?count=2' | python3 -c 'import json, sys; batch = json.load(sys.stdin); assert batch["meta"]["wordlist"] == "international" and batch["meta"]["wordlist_size"] == 26 and batch["meta"]["count"] == 2 and len({item["password"] for item in batch["data"]}) == 2'
 curl --fail --silent 'http://127.0.0.1:3000/v2/nanoid.csv?prefix=A%2CB' | python3 -c 'import csv, sys; header, row = csv.reader(sys.stdin); assert header == ["id"] and len(row) == 1 and row[0].startswith("A,B")'
+
+# Validate the shipped resources independently of the server's working directory.
+docker exec -w / "$name" python -c 'import sys; sys.path.insert(0, "/code"); import wordlists; assert len(wordlists.get_wordlist("international").entries) == 26'
+curl --fail --silent 'http://127.0.0.1:3000/api/v2/identifier.json?wordlist=INTERNATIONAL' | python3 -c 'import json, sys; meta = json.load(sys.stdin)["meta"]; assert (meta["wordlist"], meta["wordlist_size"]) == ("international", 26)'
+curl --silent --show-error --write-out '\n%{http_code}' 'http://127.0.0.1:3000/v2/password.json?wordlist=unknown' | python3 -c '
+import json, sys
+body, status = sys.stdin.read().rsplit("\n", 1)
+assert status == "400"
+error = json.loads(body)["error"]
+assert (error["code"], error["parameter"]) == ("invalid_parameter", "wordlist")
+'

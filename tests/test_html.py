@@ -79,7 +79,7 @@ class HtmlRenderingTests(unittest.TestCase):
                     if generator == 'nanoid':
                         params.update(length=256)
                     else:
-                        params.update(words=20, numbers=20)
+                        params.update(words=20, numbers=20, wordlist=' INTERNATIONAL ')
                     status, _, body = get(path, params)
                     self.assertEqual(status, 200)
                     title = 'Generated ' + name + ('s' if count > 1 else '')
@@ -87,6 +87,11 @@ class HtmlRenderingTests(unittest.TestCase):
                     self.assertIn(f'<title>{title}</title>', body)
                     self.assertIn(f'<h1>{title}</h1>', body)
                     page = parse(body)
+                    if generator == 'nanoid':
+                        self.assertNotIn('Word list:', body)
+                    else:
+                        self.assertIn('<p class="meta">Word list: international</p>', body)
+                        self.assertTrue(all('Word list:' not in text for text in page.results.values()))
                     self.assertEqual(len(page.ids), len(set(page.ids)))
                     self.assertEqual(list(page.results),
                                      [f'{field}-{i}' for i in range(count) for field in fields])

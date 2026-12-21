@@ -2,6 +2,7 @@
 % title = 'Generated Passwords' if multiple else 'Generated Password'
 % include('partials/header.tpl', title=title, page_class='password-page')
     <h1>{{title}}</h1>
+    <p class="meta">Word list: {{meta['wordlist']}}</p>
 % if multiple:
     <p class="meta">{{meta['count']}} passwords</p>
 % end

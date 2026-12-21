@@ -87,6 +87,22 @@ class HelpTests(unittest.TestCase):
         self.assertEqual(self.assert_json_response('/v2/not-a-generator/help.html', 404),
                          {'error': 'Help information not found.'})
 
+    def test_wordlist_help_matches_bundled_lists(self):
+        lists = app_module.wordlists
+        for base in ('/v2/', '/api/v2/'):
+            for generator in ('password', 'identifier'):
+                path = base + generator + '/help'
+                with self.subTest(path=path):
+                    entry = self.assert_json_response(path, 200)
+                    parameter = entry['parameters']['wordlist']
+                    self.assertEqual(parameter['default'], lists.DEFAULT_ID)
+                    self.assertCountEqual(parameter['enum'], lists.available_wordlists())
+                    status, _, page = get(path + '.html')
+                    self.assertEqual(status, 200)
+                    self.assertIn(parameter['description'], unescape(page))
+                    for name in parameter['enum']:
+                        self.assertIn('wordlist=' + name, page)
+
     def test_v2_help_examples_match_json_responses_and_defaults(self):
         for generator, fields in (
             ('password', ('password',)),
@@ -123,6 +139,9 @@ class HelpTests(unittest.TestCase):
                             if expected_meta.pop(name):
                                 alphabet_size += size
                         expected_meta['alphabet_size'] = alphabet_size
+                    else:
+                        selected = app_module.wordlists.get_wordlist(expected_meta['wordlist'])
+                        expected_meta['wordlist_size'] = len(selected.entries)
 
                     status, headers, body = get(target.path, params)
                     self.assertEqual(status, 200, body)

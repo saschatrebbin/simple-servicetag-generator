@@ -22,7 +22,7 @@ flowchart TD
 
 ## 2. Runtime structure
 
-Bottle supplies HTTP routing and request and response objects. The application entry point, `app/simple-servicetag-generator.py`, owns routing and generation. Three sibling modules share V2 validation, formatting and error handling across the generators. They run in the same service. See the [module decision](decisions/0019-v2-modules.md).
+Bottle supplies HTTP routing and request and response objects. The application entry point, `app/simple-servicetag-generator.py`, owns routing and V1 generation. V2 generation lives in `generators.py`. Three sibling modules share V2 validation, formatting and error handling across the generators. They run in the same service. See the [module decision](decisions/0019-v2-modules.md).
 
 ```mermaid
 flowchart TD
@@ -60,6 +60,10 @@ flowchart TD
 - **Health:** `/health` returns JSON containing a health status, timestamp, uptime, and a request count.
 - **Usage help:** `/help` projects a short JSON overview from `app/api-help.json`; `<base-route>/help` returns the detailed JSON entry for a preferred route or its alias. The `.html` versions of these paths present the same data in responsive Bottle templates and link the overview with the details. The file is read relative to the application module when help is requested. Its contents are manually maintained against the actual generator behaviour. Missing, unreadable, malformed, or structurally invalid help data produces an HTTP 500 JSON error for help requests, including HTML requests, without preventing the generators or health endpoint from operating. Unknown help paths return a JSON 404. The overview includes each function once with its preferred path and aliases.
 
+### Local diagnostic process
+
+[Local diagnostics](runbooks/local-diagnostics.md) runs only on explicit invocation. `diagnostics.py` parses the arguments and emits a single report. `diagnostic_checks.py` loads dependencies inside each check so a broken registry can be diagnosed without blocking configuration or template checks. The command compiles the HTTP entry point without executing it. Both processes use `generators.py` for V2 batches, `app_resources.py` for debug parsing and help validation, and `wordlists.py` for startup validation. Generated samples are discarded. The command has no route or shared counters. See [ADR 0030](decisions/0030-local-diagnostics.md).
+
 ## 3. API groups and request handling
 
 | Route group | Responsibility |
@@ -96,7 +100,7 @@ These values are not shared across separate processes or installations and do no
 
 For the regular application start, `APP_DEBUG` is case-insensitive and surrounding whitespace is ignored. `true`, `1`, `yes`, and `on` enable debugging. `false`, `0`, `no`, `off`, an empty value, or an unset variable disable it. Other values cause a startup error before the server starts. Bottle's own error responses can expose traceback details in debug mode. The choice and alternatives are recorded in the [APP_DEBUG decision](decisions/0001-parse-app-debug-as-boolean.md).
 
-The checked-in Dockerfile uses `python:3.14-slim`. It copies the application entry point, `validation.py`, `wordlists.py`, the complete `app/wordlists/` directory, `formats.py`, `errors.py`, `app/api-help.json`, the templates and `app/requirements.txt` into `/code`. It installs the pinned Bottle version and runs the Python application. It declares no application data volume. Actual port publishing, reverse proxies, TLS, and any access restrictions are deployment decisions outside the Dockerfile.
+The checked-in Dockerfile uses `python:3.14-slim`. It copies the application entry point, `diagnostics.py`, `diagnostic_checks.py`, `app_resources.py`, `generators.py`, `validation.py`, `wordlists.py`, the complete `app/wordlists/` directory, `formats.py`, `errors.py`, `app/api-help.json`, the templates and `app/requirements.txt` into `/code`. It installs the pinned Bottle version and runs the Python application. It declares no application data volume. Actual port publishing, reverse proxies, TLS, and any access restrictions are deployment decisions outside the Dockerfile.
 
 The repository also contains an unmodified copy of [Bottle 0.13.5](https://github.com/bottlepy/bottle/releases/tag/0.13.5) at `app/bottle.py`, with its MIT license in `app/BOTTLE-LICENSE`. This copy is not included in the container image. When the application is started directly from `app/`, Python normally imports the adjacent copy; the test suite prefers an installed Bottle distribution and falls back to the local copy. The vendored file and the pinned package must be updated together. The tests check that their versions match and, when Bottle is installed, that its module is byte-for-byte identical to the vendored file.
 
@@ -124,7 +128,7 @@ Generator randomness, entropy, collision limits, and suitable-use considerations
 
 ## 7. Tests, build, and publication
 
-The GitHub Actions validation workflow runs for pull requests targeting `main` and pushes to `main`. It runs the test suite under Python 3.14 and Node.js 24, then builds a temporary local image without publishing it. The [smoke test](../ci/smoke-container.sh) checks `/health`, V2 Identifier JSON, the three V2 HTML pages, a two-password JSON batch and Nano ID CSV quoting.
+The GitHub Actions validation workflow runs for pull requests targeting `main` and pushes to `main`. It runs the test suite under Python 3.14 and Node.js 24, then builds a temporary local image without publishing it. The [smoke test](../ci/smoke-container.sh) runs text and JSON diagnostics in fresh containers without networking, then checks `/health`, V2 Identifier JSON, the three V2 HTML pages, a two-password JSON batch and Nano ID CSV quoting.
 
 The separate candidate workflow runs on explicit request for a selected source branch. It records a build identifier, source commit and registry digest, and sets `:candidate` only after testing the image. After manual testing and owner approval on a pull request, a merged-PR workflow checks the candidate and image inputs and promotes the same digest to `:stable` and the compatibility alias `:master`. A merge without an explicit candidate approval does not publish an image. See [container candidates and releases](workflows.md#container-candidates-and-releases). Updating a running installation requires a [separate deployment request](workflows.md#deployment-and-rollback).
 

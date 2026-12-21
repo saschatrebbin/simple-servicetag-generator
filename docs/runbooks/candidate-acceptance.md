@@ -42,6 +42,22 @@ Check the candidate's internal `/health` on port 3000 from its Docker network.
 Allow a short startup delay. If the service stays unhealthy, stop and inspect
 the candidate logs. Do not approve a failed or mismatched build.
 
+## Check the running candidate installation
+
+Use the verified candidate container from the previous step. Run all groups together and individually. Each invocation must exit 0. Check that the selected groups report `ok` and the overall status is `healthy` in both formats.
+
+```bash
+set -eu
+docker exec "$CANDIDATE" python diagnostics.py
+docker exec "$CANDIDATE" python diagnostics.py --json
+for group in runtime configuration help templates wordlists generators; do
+  docker exec "$CANDIDATE" python diagnostics.py --check "$group"
+  docker exec "$CANDIDATE" python diagnostics.py --check "$group" --json
+done
+```
+
+Stop on failure and use the [local diagnostics runbook](local-diagnostics.md). Exercise failure cases only in disposable test copies. Continue with HTTP and browser checks after successful diagnostics.
+
 ## Verify the public route
 
 From a client with Python 3, export `BASE` as the candidate HTTPS origin.

@@ -23,12 +23,16 @@ BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
 
 # This list describes the COPY sources of the known Dockerfile. Fail closed on
 # a Dockerfile change: review this list before accepting a different recipe.
-SUPPORTED_DOCKERFILE_BLOB = "139ad6cd116cb25cfba0a436b764a6d2824deee5"
+SUPPORTED_DOCKERFILE_BLOB = "35bebad627e6f939854fc67766213734ad9eb2d4"
 IMAGE_INPUTS = (
     "Dockerfile",
     ".dockerignore",
     "app/requirements.txt",
     "app/simple-servicetag-generator.py",
+    "app/app_resources.py",
+    "app/generators.py",
+    "app/diagnostics.py",
+    "app/diagnostic_checks.py",
     "app/validation.py",
     "app/wordlists.py",
     "app/wordlists",

@@ -114,6 +114,8 @@ class SourceComparisonTests(unittest.TestCase):
         self.write(".github/workflows/build-candidate.yml", "name: candidate\n")
         self.write("app/requirements.txt", "bottle\n")
         self.write("app/simple-servicetag-generator.py", "print('source')\n")
+        for name in ("app_resources", "generators", "diagnostics", "diagnostic_checks"):
+            self.write(f"app/{name}.py", "# module\n")
         self.write("app/validation.py", "# validation\n")
         self.write("app/wordlists.py", "# word lists\n")
         self.write("app/wordlists/international.json", "{}\n")
@@ -156,7 +158,9 @@ class SourceComparisonTests(unittest.TestCase):
             policy.validate_source(self.source, target, self.pipeline)
 
     def test_changed_runtime_input_rejects_an_older_candidate(self):
-        for path in ("app/validation.py", "app/errors.py", "app/formats.py",
+        for path in ("app/app_resources.py", "app/generators.py",
+                     "app/diagnostics.py", "app/diagnostic_checks.py",
+                     "app/validation.py", "app/errors.py", "app/formats.py",
                      "app/wordlists.py", "app/wordlists/international.json",
                      "app/wordlists/new.json"):
             with self.subTest(path=path):

@@ -2,6 +2,18 @@
 set -euo pipefail
 
 image=${1:?Pass the image reference to test}
+# Check the installed files in fresh containers without a running HTTP service.
+docker run --rm --network none "$image" python diagnostics.py
+docker run --rm --network none "$image" python diagnostics.py --json | python3 -c '
+import json, sys
+report = json.load(sys.stdin)
+assert report["status"] == "healthy"
+assert [check["name"] for check in report["checks"]] == [
+    "runtime", "configuration", "help", "templates", "wordlists", "generators"
+]
+assert all(check["status"] == "ok" for check in report["checks"])
+'
+
 name=servicetag-ci
 docker run -d --name "$name" -p 127.0.0.1:3000:3000 "$image"
 trap 'docker logs "$name"; docker rm -f "$name"' EXIT

@@ -12,6 +12,10 @@ COPY app/requirements.txt .
 
 # copy the content of the local src directory to the working directory
 COPY app/simple-servicetag-generator.py .
+COPY app/app_resources.py .
+COPY app/generators.py .
+COPY app/diagnostics.py .
+COPY app/diagnostic_checks.py .
 COPY app/validation.py .
 COPY app/wordlists.py .
 COPY app/wordlists/ ./wordlists/

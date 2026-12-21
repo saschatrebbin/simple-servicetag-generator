@@ -115,7 +115,7 @@ class PasswordResponseTests(unittest.TestCase):
         for route in ROUTES:
             for extension, params, expected_status, code, parameter in cases:
                 with self.subTest(route=route, code=code, params=params), mock.patch.object(
-                    app_module, 'generate_password', return_value='Alfa-Bravo-007'
+                    app_module.generators, 'generate_password', return_value='Alfa-Bravo-007'
                 ) as generate:
                     status, headers, body = get(route + extension, params)
                 self.assertEqual(status, expected_status)

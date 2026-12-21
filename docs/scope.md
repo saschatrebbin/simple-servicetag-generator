@@ -30,6 +30,8 @@ HTML pages should support existing API functionality, for example by presenting 
 
 Additional word and spelling alphabets are within the intended project scope. Inclusion in the intended scope does not mean that a particular alphabet is currently implemented.
 
+Operators can run [local installation checks](runbooks/local-diagnostics.md) with existing shell or container access. HTTP monitoring remains limited to the existing health endpoint. Remote diagnostics and periodic background checks are outside scope.
+
 ## Security, uniqueness, and responsibility
 
 The API generates values; it does not guarantee that a particular value is sufficiently secure for every purpose, that transport is secure in every deployment, or that a value is used or stored safely afterward. Nor does it ensure global uniqueness. These boundaries do not remove the need to implement the service carefully or to address known weaknesses.

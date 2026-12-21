@@ -13,7 +13,7 @@ class PasswordGenerationTests(unittest.TestCase):
         params = parse('password', query())
         with mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B']]), \
              mock.patch.object(app_module.secrets, 'randbelow', return_value=7):
-            data, meta = app_module._password_result(params)
+            data, meta = app_module.generators.password_result(params)
         self.assertEqual(data, [{'password': 'Alfa-Bravo-007'}])
         self.assertEqual(meta, dict(params, wordlist_size=26))
 
@@ -23,7 +23,7 @@ class PasswordGenerationTests(unittest.TestCase):
                                          prefix='Ä ', suffix='ß'))
         with mock.patch.object(app_module.secrets, 'choice', side_effect=[words[0], *words]), \
              mock.patch.object(app_module.secrets, 'randbelow', side_effect=AssertionError):
-            data, meta = app_module._password_result(params)
+            data, meta = app_module.generators.password_result(params)
         self.assertEqual(data, [{'password': 'Ä ' + word.word + 'ß'} for word in words])
         self.assertEqual(meta, dict(params, wordlist_size=26))
 
@@ -32,10 +32,10 @@ class PasswordGenerationTests(unittest.TestCase):
             params = parse('password', query(count=count, words=words, numbers=numbers,
                                              prefix='P', suffix='S'))
             with self.subTest(count=count), mock.patch.object(
-                app_module, 'generate_password', side_effect=AssertionError
+                app_module.generators, 'generate_password', side_effect=AssertionError
             ) as draw:
                 with self.assertRaises(ApiError) as error:
-                    app_module._password_result(params)
+                    app_module.generators.password_result(params)
                 draw.assert_not_called()
                 self.assertEqual(error.exception.code, 'invalid_combination')
                 self.assertEqual(error.exception.parameter, 'count')
@@ -44,10 +44,10 @@ class PasswordGenerationTests(unittest.TestCase):
         for count, budget in ((2, 1000), (11, 1100)):
             params = parse('password', query(count=count))
             with self.subTest(count=count), mock.patch.object(
-                app_module, 'generate_password', return_value='Alfa-Bravo-007'
+                app_module.generators, 'generate_password', return_value='Alfa-Bravo-007'
             ) as draw:
                 with self.assertRaises(ApiError) as error:
-                    app_module._password_result(params)
+                    app_module.generators.password_result(params)
                 self.assertEqual(error.exception.code, 'generation_exhausted')
                 self.assertEqual(draw.call_count, budget)
                 self.assertNotIn('Alfa-Bravo-007', error.exception.message)
@@ -58,7 +58,7 @@ class PasswordGenerationTests(unittest.TestCase):
                                          prefix=prefix, suffix=suffix))
         with mock.patch.object(app_module.secrets, 'choice', new=lambda words: words[0]), \
              mock.patch.object(app_module.secrets, 'randbelow', side_effect=range(1000)):
-            data, meta = app_module._password_result(params)
+            data, meta = app_module.generators.password_result(params)
         self.assertEqual(data, [
             {'password': prefix + 'Alfa' * 20 + f'{i:020d}' + suffix} for i in range(1000)
         ])

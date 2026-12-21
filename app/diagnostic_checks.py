@@ -1,5 +1,6 @@
 """Local checks. Keep application imports inside the groups that need them."""
 from importlib import import_module
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -45,8 +46,11 @@ def _configuration():
     if not port.isascii() or not port.isdecimal() or not 1 <= int(port) <= 65535:
         raise ValueError
     host = os.getenv('APP_IP', '0.0.0.0')
-    if not host or any(c.isspace() for c in host):
+    if not host or any(c.isspace() or c in '/\\' for c in host):
         raise ValueError
+    # The port is separate. Only a bare IPv6 address may contain colons.
+    if ':' in host:
+        ipaddress.IPv6Address(host)
 
 
 def _help():

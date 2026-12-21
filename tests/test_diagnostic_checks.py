@@ -13,11 +13,12 @@ import generators
 
 class DiagnosticCheckTests(unittest.TestCase):
     def test_configuration(self):
-        for port in ('1', '65535'):
-            with mock.patch.dict(os.environ, APP_IP='localhost', APP_PORT=port, APP_DEBUG='yes'):
+        for host, port in (('localhost', '1'), ('::1', '65535'), ('127.0.0.1', '3000')):
+            with mock.patch.dict(os.environ, APP_IP=host, APP_PORT=port, APP_DEBUG='yes'):
                 checks.CHECKS['configuration']()
         for key, value in (('APP_PORT', '0'), ('APP_PORT', '65536'), ('APP_PORT', '3_000'),
-                           ('APP_IP', ''), ('APP_IP', 'bad host'), ('APP_DEBUG', 'unknown')):
+                           ('APP_IP', 'http://127.0.0.1:3000'), ('APP_IP', '/tmp/socket'),
+                           ('APP_IP', 'localhost:3000'), ('APP_IP', ''), ('APP_IP', 'bad host'), ('APP_DEBUG', 'unknown')):
             with self.subTest(key=key, value=value), mock.patch.dict(os.environ, {key: value}, clear=True):
                 with self.assertRaises(ValueError):
                     checks.CHECKS['configuration']()

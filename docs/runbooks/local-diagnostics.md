@@ -34,7 +34,7 @@ By default all six groups run in the order below. Use `--check` once to select a
 | Group | Check | If unsuccessful |
 | --- | --- | --- |
 | `runtime` | Reads and compiles the service entry point without registering routes. Checks Bottle and shared application modules. Word list data errors are reported separately. | Verify the interpreter, pinned requirements and complete application files. |
-| `configuration` | Uses the service's debug parser. Checks for a nonempty host without whitespace and a decimal port from 1 to 65535. | Check `APP_DEBUG`, `APP_IP` and `APP_PORT` privately. This checks plausibility only and never binds the port. |
+| `configuration` | Uses the service's debug parser. Checks for a nonempty host without whitespace, paths or an appended port. Accepts bare IPv6 literals. Requires a decimal port from 1 to 65535. | Check `APP_DEBUG`, `APP_IP` and `APP_PORT` privately. This checks plausibility only and never binds the port. |
 | `help` | Reads the installed UTF-8 JSON with the service validator and checks for all required entries. | Restore the matching `api-help.json` and verify read access. |
 | `templates` | Renders both help pages, the error page and all three result pages with sample data, including shared partials. | Verify Bottle and the complete templates directory. |
 | `wordlists` | Runs startup validation of the bundled resources, default list and ASCII derivation. | Check for missing, mixed-version or malformed files. Restore trusted resources. |

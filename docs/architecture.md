@@ -34,8 +34,10 @@ flowchart TD
     Health --> Runtime["Process runtime state"]
     Help --> HelpData["Manually maintained help file"]
     V1 --> Secrets["Python secrets"]
-    V1 --> Words["Shared word list"]
+    V1 --> Lists
     V2 --> Validate["validation.py"]
+    Validate --> Lists["wordlists.py"]
+    Lists --> Resources["wordlists/*.json"]
     V2 --> Errors["errors.py"]
     Validate --> WordBased["Password and identifier"]
     Validate --> Nano["Nano ID"]
@@ -44,12 +46,13 @@ flowchart TD
     Errors --> Templates
     Formats --> Templates["Bottle HTML templates"]
     WordBased --> Common["Word and digit generation"]
-    Common --> Words
+    Common --> Lists
     Common --> Secrets
     Nano --> Secrets
 ```
 
 - **Routing and validation.** The V2 dispatcher resolves the format and generator. `validation.py` decodes query values, applies defaults and checks the supported parameters before generation.
+- **Word lists.** [The registry](wordlists.md) loads and validates the explicitly bundled UTF-8 JSON files once at import, relative to `wordlists.py`. Missing or invalid input stops startup. V1 derives its lowercase tuple from the international entries. V2 resolves a canonical ID in memory and draws paired words and symbols. Requests cannot supply file paths.
 - **Generation:** V1 routes generate service tags, word-based passwords, or short tokens. V2 password and identifier generation share the helper that selects words and digits. Nano ID has its own alphabet and character-generation helpers. Random selection uses Python's `secrets` module and the operating system's randomness source.
 - **V2 responses.** `formats.py` renders successful results and effective settings in the selected format. `errors.py` maps generator errors to HTTP statuses and formats their bodies. Unexpected V2 generator failures return a generic message, including in debug mode.
 - **HTML.** The V2 renderers pass values to generator and error templates in `app/templates/`. The shared header sets the [page language](decisions/0020-html-language.md). All three generators use `partials/copy_button.tpl` for initially hidden buttons with an action, optional row index and adjacent live status. After binding listeners, `partials/clipboard.tpl` enables the buttons. Each button tracks its own write attempts and reset timer so late completions cannot replace newer feedback. See [clipboard behaviour](decisions/0021-html-clipboard.md). The renderers resolve templates relative to their modules. The Dockerfile copies them into `/code/templates/`.
@@ -93,7 +96,7 @@ These values are not shared across separate processes or installations and do no
 
 For the regular application start, `APP_DEBUG` is case-insensitive and surrounding whitespace is ignored. `true`, `1`, `yes`, and `on` enable debugging. `false`, `0`, `no`, `off`, an empty value, or an unset variable disable it. Other values cause a startup error before the server starts. Bottle's own error responses can expose traceback details in debug mode. The choice and alternatives are recorded in the [APP_DEBUG decision](decisions/0001-parse-app-debug-as-boolean.md).
 
-The checked-in Dockerfile uses `python:3.14-slim`. It copies the application entry point, `validation.py`, `formats.py`, `errors.py`, `app/api-help.json`, the templates and `app/requirements.txt` into `/code`. It installs the pinned Bottle version and runs the Python application. It declares no application data volume. Actual port publishing, reverse proxies, TLS, and any access restrictions are deployment decisions outside the Dockerfile.
+The checked-in Dockerfile uses `python:3.14-slim`. It copies the application entry point, `validation.py`, `wordlists.py`, the complete `app/wordlists/` directory, `formats.py`, `errors.py`, `app/api-help.json`, the templates and `app/requirements.txt` into `/code`. It installs the pinned Bottle version and runs the Python application. It declares no application data volume. Actual port publishing, reverse proxies, TLS, and any access restrictions are deployment decisions outside the Dockerfile.
 
 The repository also contains an unmodified copy of [Bottle 0.13.5](https://github.com/bottlepy/bottle/releases/tag/0.13.5) at `app/bottle.py`, with its MIT license in `app/BOTTLE-LICENSE`. This copy is not included in the container image. When the application is started directly from `app/`, Python normally imports the adjacent copy; the test suite prefers an installed Bottle distribution and falls back to the local copy. The vendored file and the pinned package must be updated together. The tests check that their versions match and, when Bottle is installed, that its module is byte-for-byte identical to the vendored file.
 

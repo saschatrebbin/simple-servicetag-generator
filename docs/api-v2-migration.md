@@ -6,6 +6,8 @@ All seven V1 generator paths retain their single unwrapped value, content type a
 
 ## JSON and XML
 
+Password and Identifier now include `wordlist` and `wordlist_size` in metadata on both paths, even for requests without an explicit selection. Allow these fields in strict schemas. Remove any previously ignored `wordlist` parameter unless it names an [available list](wordlists.md). The default output values and the text and CSV layouts are unchanged.
+
 Switch JSON readers to `data` for results and `meta` for effective settings. Switch XML readers to `/response/data/item` and `/response/meta`. Both formats use a collection even when `count=1`.
 
 The examples below show one result per generator with representative values. Each previous response reflects the contract immediately before Phase 2.
@@ -27,7 +29,7 @@ Current JSON and XML
 ```json
 {
   "data": [{"password": "Delta-Sierra-007"}],
-  "meta": {"count": 1, "prefix": "", "suffix": "", "words": 2, "numbers": 3, "separator": "-"}
+  "meta": {"count": 1, "prefix": "", "suffix": "", "words": 2, "numbers": 3, "separator": "-", "wordlist": "international", "wordlist_size": 26}
 }
 ```
 
@@ -37,6 +39,7 @@ Current JSON and XML
   <meta>
     <count>1</count><prefix/><suffix/>
     <words>2</words><numbers>3</numbers><separator>-</separator>
+    <wordlist>international</wordlist><wordlist_size>26</wordlist_size>
   </meta>
 </response>
 ```
@@ -66,7 +69,7 @@ Current JSON and XML
 ```json
 {
   "data": [{"long": "Delta-Sierra-007", "short": "DS-007"}],
-  "meta": {"count": 1, "prefix": "", "suffix": "", "words": 2, "numbers": 3, "separator": "-"}
+  "meta": {"count": 1, "prefix": "", "suffix": "", "words": 2, "numbers": 3, "separator": "-", "wordlist": "international", "wordlist_size": 26}
 }
 ```
 
@@ -76,6 +79,7 @@ Current JSON and XML
   <meta>
     <count>1</count><prefix/><suffix/>
     <words>2</words><numbers>3</numbers><separator>-</separator>
+    <wordlist>international</wordlist><wordlist_size>26</wordlist_size>
   </meta>
 </response>
 ```

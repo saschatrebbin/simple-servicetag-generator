@@ -2,6 +2,7 @@
 % title = 'Generated Identifiers' if multiple else 'Generated Identifier'
 % include('partials/header.tpl', title=title, page_class='identifier')
     <h1>{{title}}</h1>
+    <p class="meta">Word list: {{meta['wordlist']}}</p>
 % if multiple:
     <p class="meta">{{meta['count']}} identifiers</p>
 % end

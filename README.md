@@ -94,7 +94,7 @@ Use HTTP GET for all routes. V2 is actively developed and can introduce incompat
 
 | Preferred path | Alias | Result and main options |
 | --- | --- | --- |
-| `/v2/password` | `/api/v2/password` | A word-based password with configurable `words`, `numbers` and `separator` |
+| `/v2/password` | `/api/v2/password` | A word-based password with configurable `wordlist`, `words`, `numbers` and `separator` |
 | `/v2/identifier` | `/api/v2/identifier` | Long and short labels from the same words and digits, with the same options as Password |
 | `/v2/nanoid` | `/api/v2/nanoid` | A random string with configurable `length` and character groups (`digits`, `lower`, `upper`, `special`) |
 
@@ -117,12 +117,18 @@ Append a suffix to a V2 generator path before the query string. Plain text is th
 
 ### Usage examples
 
+Password and Identifier use [the international word list](docs/wordlists.md) by default. Select German spelling words with `wordlist=din5009-2022` or the project ASCII variant with `wordlist=din5009-2022-ascii`. JSON and XML report its name and size even when you omit the parameter.
+
 ```bash
 # One password with four words and three digits
 curl 'http://localhost:3000/v2/password?words=4&numbers=3'
 
+# German identifiers and ASCII word components
+curl 'http://localhost:3000/v2/identifier.json?wordlist=din5009-2022'
+curl 'http://localhost:3000/v2/password.txt?wordlist=din5009-2022-ascii'
+
 # Five passwords in a JSON data array
-curl 'http://localhost:3000/v2/password.json?count=5'
+curl 'http://localhost:3000/v2/password.json?count=5&wordlist=international'
 
 # A 16-character Nano ID and a separate CSV batch of ten IDs
 curl 'http://localhost:3000/v2/nanoid?length=16'
@@ -139,7 +145,8 @@ An illustrative response to the last request, formatted for readability:
   "data": [
     {"long": "SRV-Alfa-Bravo-Charlie-Delta-Echo-042", "short": "SRV-ABCDE-042"}
   ],
-  "meta": {"count": 1, "words": 5, "numbers": 3, "separator": "-", "prefix": "SRV-", "suffix": ""}
+  "meta": {"count": 1, "words": 5, "numbers": 3, "separator": "-", "prefix": "SRV-", "suffix": "",
+           "wordlist": "international", "wordlist_size": 26}
 }
 ```
 
@@ -203,4 +210,4 @@ The service originally helped name XCOM 2 campaigns. The same readable labels ca
 
 ## License
 
-The project uses the [GNU Affero General Public License, version 3](LICENSE). The bundled Bottle copy has a separate [MIT license](app/BOTTLE-LICENSE).
+The project uses the [GNU Affero General Public License, version 3](LICENSE). The bundled Bottle copy has a separate [MIT license](app/BOTTLE-LICENSE). See the [German data attribution and licence notice](docs/wordlists.md#german-data) for the spelling pairs and their ASCII adaptation.

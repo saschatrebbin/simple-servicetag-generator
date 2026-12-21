@@ -36,7 +36,7 @@ The following figures describe the current implementation and default parameters
 | V2 Identifier | 5 of 26 words and 3 digits | 11,881,376,000 | approx. 33.5 bits |
 | V2 Nano ID | 21 characters from 62 possibilities | approx. 4.37 × 10^37 | approx. 125.0 bits |
 
-The V2 Identifier's long and short forms are derived from the **same** random words and digits. Their entropy must not be added together. With the current word list, every word has a distinct initial, so the short form currently has the same number of possibilities as the long form. This relationship must be reviewed if the word list changes. See the [generator source](../app/simple-servicetag-generator.py).
+The V2 Identifier's long and short forms are derived from the **same** random words and digits. Their entropy must not be added together. Each [word list](wordlists.md) pairs every word with a unique single-character symbol. The short form uses those symbols directly. See the [generator source](../app/simple-servicetag-generator.py).
 
 ### Example: the default word-based password
 
@@ -55,9 +55,9 @@ The length of the written words does not change the fact that each word is selec
 
 ### Word-based generators
 
-With the current 26-word list, the number of possibilities for one independently generated value is:
+For a list of N entries, unique symbols distinguish short forms. The bundled words are prefix-free, so even without separators distinct word sequences remain distinguishable. The digit block has fixed width. The examples below use N = 26 for `international`. Fixed affixes add no choices. The API reports the list size and leaves suitability assessment to the caller.
 
-`number of possible results = 26 ^ word count × 10 ^ digit count`
+`number of possible results = N ^ word count × 10 ^ digit count`
 
 | Configuration | Possible results | Entropy |
 |---|---:|---:|

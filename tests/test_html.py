@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
 
-from test_identifier import app_module, get
+from test_identifier import ENTRIES, app_module, get
 
 
 class ResultParser(HTMLParser):
@@ -79,7 +79,7 @@ class HtmlRenderingTests(unittest.TestCase):
                     if generator == 'nanoid':
                         params.update(length=256)
                     else:
-                        params.update(words=20, numbers=20)
+                        params.update(words=20, numbers=20, wordlist=' INTERNATIONAL ')
                     status, _, body = get(path, params)
                     self.assertEqual(status, 200)
                     title = 'Generated ' + name + ('s' if count > 1 else '')
@@ -87,6 +87,11 @@ class HtmlRenderingTests(unittest.TestCase):
                     self.assertIn(f'<title>{title}</title>', body)
                     self.assertIn(f'<h1>{title}</h1>', body)
                     page = parse(body)
+                    if generator == 'nanoid':
+                        self.assertNotIn('Word list:', body)
+                    else:
+                        self.assertIn('<p class="meta">Word list: international</p>', body)
+                        self.assertTrue(all('Word list:' not in text for text in page.results.values()))
                     self.assertEqual(len(page.ids), len(set(page.ids)))
                     self.assertEqual(list(page.results),
                                      [f'{field}-{i}' for i in range(count) for field in fields])
@@ -149,7 +154,7 @@ class HtmlRenderingTests(unittest.TestCase):
 
     def test_identifier_values_remain_escaped(self):
         prefix = """  <b>&"'  """
-        with mock.patch.object(app_module.secrets, 'choice', side_effect=['alfa', 'bravo']):
+        with mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B']]):
             status, _, body = get('/v2/identifier.html', {
                 'words': 1, 'numbers': 0, 'count': 2, 'prefix': prefix
             })
@@ -164,7 +169,7 @@ class HtmlRenderingTests(unittest.TestCase):
         self.assertIn('white-space: pre-wrap', body)
 
     def test_password_with_html_separator_is_not_interpreted_as_markup(self):
-        with mock.patch.object(app_module.secrets, 'choice', side_effect=['alfa', 'bravo']):
+        with mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B']]):
             status, _, body = get('/api/v2/password.html', {
                 'words': 2, 'numbers': 0, 'separator': '<'
             })
@@ -211,7 +216,7 @@ class HtmlRenderingTests(unittest.TestCase):
     def test_identifier_and_password_non_html_formats_keep_values(self):
         for fmt in ('json', 'xml', 'csv', 'text'):
             with self.subTest(endpoint='identifier', format=fmt), mock.patch.object(
-                app_module.secrets, 'choice', return_value='alfa'
+                app_module.secrets, 'choice', return_value=ENTRIES['A']
             ):
                 status, _, body = get('/api/v2/identifier.' + fmt, {
                     'words': 1, 'numbers': 0, 'prefix': 'A<&'
@@ -227,7 +232,7 @@ class HtmlRenderingTests(unittest.TestCase):
                     result = body.split(' (')[0]
                 self.assertEqual(result, 'A<&Alfa')
             with self.subTest(endpoint='password', format=fmt), mock.patch.object(
-                app_module.secrets, 'choice', side_effect=['alfa', 'bravo']
+                app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B']]
             ):
                 status, _, body = get('/api/v2/password.' + fmt, {
                     'words': 2, 'numbers': 0, 'separator': '<'

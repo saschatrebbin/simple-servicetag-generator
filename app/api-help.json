@@ -61,7 +61,8 @@
     "path": "/v2/password",
     "aliases": ["/api/v2/password"],
     "parameters": {
-      "words": {"type": "integer", "minimum": 1, "maximum": 20, "default": 2, "description": "Number of randomly selected words."},
+      "wordlist": {"type": "string", "default": "international", "enum": ["international", "din5009-2022", "din5009-2022-ascii"], "description": "Choose international (26), din5009-2022 (30 including Ä, Ö, Ü and ẞ) or din5009-2022-ascii (26). The project ASCII variant transliterates umlauts in words and preserves literal affixes. Matching ignores case and surrounding whitespace. Empty, unknown or invalid UTF-8 names return HTTP 400 with invalid_parameter."},
+      "words": {"type": "integer", "minimum": 1, "maximum": 20, "default": 2, "description": "Number of randomly selected entries. Each entry counts once and keeps any internal spaces."},
       "numbers": {"type": "integer", "minimum": 0, "maximum": 20, "default": 3, "description": "Number of digits in the final number block. Zero omits the block and its separator."},
       "count": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 1, "description": "Number of distinct passwords requested."},
       "separator": {"type": "string", "default": "-", "description": "Use an empty string, one ASCII space or one ASCII punctuation character between generated parts. URL-encode when necessary."},
@@ -71,13 +72,16 @@
     "generator_formats": ["text", "json", "xml", "csv", "html"],
     "examples": [
       {"description": "Generate one password with the default settings.", "request": "/v2/password.json"},
+      {"description": "Select the international word list explicitly.", "request": "/v2/password.json?wordlist=international"},
+      {"description": "Use German spelling words, including multi-part entries.", "request": "/v2/password.json?wordlist=din5009-2022"},
+      {"description": "Use the project ASCII variant.", "request": "/v2/password.json?wordlist=din5009-2022-ascii"},
       {"description": "Generate three passwords with four words, no digits and an empty separator.", "request": "/v2/password.json?count=3&words=4&numbers=0&separator="}
     ],
     "notes": [
       "Each affix accepts up to 64 characters after UTF-8 decoding. The 103 allowed characters are printable ASCII (U+0020 through U+007E, including space) and Ä Ö Ü ä ö ü ß ẞ. Spaces are preserved. URL-encode query values as needed.",
       "Responses use UTF-8. Plain text is the default. Prefer .txt for an explicit suffix. The .text alias remains supported. Other supported suffixes are .json, .xml, .csv and .html.",
       "JSON returns a data array and a meta object, including for a single result. XML uses response/data/item and a sibling response/meta element.",
-      "Each data item has a password field. The meta fields are count, words, numbers, separator, prefix and suffix.",
+      "Each data item has a password field. The meta fields are count, words, numbers, separator, prefix, suffix, wordlist and wordlist_size. The last two give the effective list name and entry count even when the default applies.",
       "Text has one password per line and ends with LF. CSV has the password header and one record per password, with no metadata.",
       "Passwords are distinct within one response. Uniqueness across requests is not guaranteed.",
       "The default result space is small. Assess suitability before using a value as a secret.",
@@ -92,7 +96,8 @@
     "path": "/v2/identifier",
     "aliases": ["/api/v2/identifier"],
     "parameters": {
-      "words": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5, "description": "Number of randomly selected words."},
+      "wordlist": {"type": "string", "default": "international", "enum": ["international", "din5009-2022", "din5009-2022-ascii"], "description": "Choose international (26), din5009-2022 (30 including Ä, Ö, Ü and ẞ) or din5009-2022-ascii (26). The project ASCII variant transliterates umlauts in words and preserves literal affixes. Matching ignores case and surrounding whitespace. Empty, unknown or invalid UTF-8 names return HTTP 400 with invalid_parameter."},
+      "words": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5, "description": "Number of randomly selected entries. Each entry counts once and keeps any internal spaces."},
       "numbers": {"type": "integer", "minimum": 0, "maximum": 20, "default": 3, "description": "Number of digits in the final number block. Zero omits the block and its separator."},
       "count": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 1, "description": "Number of identifier pairs."},
       "separator": {"type": "string", "default": "-", "description": "Use an empty string, one ASCII space or one ASCII punctuation character between generated parts. URL-encode when necessary."},
@@ -102,14 +107,17 @@
     "generator_formats": ["text", "json", "xml", "csv", "html"],
     "examples": [
       {"description": "Generate one identifier pair with the default settings.", "request": "/v2/identifier.json"},
+      {"description": "Select the international word list explicitly.", "request": "/v2/identifier.json?wordlist=international"},
+      {"description": "Use German spelling words, including multi-part entries.", "request": "/v2/identifier.json?wordlist=din5009-2022"},
+      {"description": "Use the project ASCII variant.", "request": "/v2/identifier.json?wordlist=din5009-2022-ascii"},
       {"description": "Generate three pairs with a prefix and suffix.", "request": "/v2/identifier.json?count=3&prefix=CASE-&suffix=-EU"}
     ],
     "notes": [
       "Each affix accepts up to 64 characters after UTF-8 decoding. The 103 allowed characters are printable ASCII (U+0020 through U+007E, including space) and Ä Ö Ü ä ö ü ß ẞ. Spaces are preserved. URL-encode query values as needed.",
       "Responses use UTF-8. Plain text is the default. Prefer .txt for an explicit suffix. The .text alias remains supported. Other supported suffixes are .json, .xml, .csv and .html.",
       "JSON returns a data array and a meta object, including for a single result. XML uses response/data/item and a sibling response/meta element.",
-      "Each data item has long and short fields. The meta fields are count, words, numbers, separator, prefix and suffix.",
-      "The short form joins the uppercase word initials directly and uses the same optional number block as the long form.",
+      "Each data item has long and short fields. The meta fields are count, words, numbers, separator, prefix, suffix, wordlist and wordlist_size. The last two give the effective list name and entry count even when the default applies.",
+      "The short form joins the symbols assigned to the selected entries directly and uses the same optional number block as the long form.",
       "Text has one long (short) pair per line and ends with LF. CSV has the long,short header and one record per pair, with no metadata.",
       "Short forms are distinct within one response. Uniqueness across requests is not guaranteed.",
       "The identifier is not intended to be a secret or an authorization mechanism.",

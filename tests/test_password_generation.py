@@ -2,7 +2,7 @@
 import unittest
 from unittest import mock
 
-from test_identifier import app_module
+from test_identifier import ENTRIES, app_module
 from test_validation import query
 from errors import ApiError
 from validation import parse
@@ -11,21 +11,21 @@ from validation import parse
 class PasswordGenerationTests(unittest.TestCase):
     def test_default_result_and_metadata(self):
         params = parse('password', query())
-        with mock.patch.object(app_module.secrets, 'choice', side_effect=['alfa', 'bravo']), \
+        with mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B']]), \
              mock.patch.object(app_module.secrets, 'randbelow', return_value=7):
             data, meta = app_module._password_result(params)
         self.assertEqual(data, [{'password': 'Alfa-Bravo-007'}])
-        self.assertEqual(meta, params)
+        self.assertEqual(meta, dict(params, wordlist_size=26))
 
     def test_full_word_pool_retries_duplicates_and_preserves_affixes(self):
-        words = app_module.prefixlist_international
+        words = tuple(ENTRIES.values())
         params = parse('password', query(count=len(words), words=1, numbers=0,
                                          prefix='Ä ', suffix='ß'))
         with mock.patch.object(app_module.secrets, 'choice', side_effect=[words[0], *words]), \
              mock.patch.object(app_module.secrets, 'randbelow', side_effect=AssertionError):
             data, meta = app_module._password_result(params)
-        self.assertEqual(data, [{'password': 'Ä ' + word.capitalize() + 'ß'} for word in words])
-        self.assertEqual(meta, params)
+        self.assertEqual(data, [{'password': 'Ä ' + word.word + 'ß'} for word in words])
+        self.assertEqual(meta, dict(params, wordlist_size=26))
 
     def test_impossible_count_fails_before_generation(self):
         for words, numbers, count in ((1, 0, 27), (1, 1, 261), (2, 0, 677)):
@@ -62,7 +62,7 @@ class PasswordGenerationTests(unittest.TestCase):
         self.assertEqual(data, [
             {'password': prefix + 'Alfa' * 20 + f'{i:020d}' + suffix} for i in range(1000)
         ])
-        self.assertEqual(meta, params)
+        self.assertEqual(meta, dict(params, wordlist_size=26))
 
 
 if __name__ == '__main__':

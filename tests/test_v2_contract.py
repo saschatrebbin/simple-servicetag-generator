@@ -11,7 +11,8 @@ from unittest import mock
 import xml.etree.ElementTree as ET
 
 from test_html import parse
-from test_identifier import app_module, get
+from test_identifier import ENTRIES, app_module, get
+import wordlists
 
 
 BASES = ('/v2/', '/api/v2/')
@@ -31,6 +32,18 @@ RESULTS = {
 }
 
 
+# Synthetic entries deliberately share an initial. Only the explicit symbol
+# identifies the draw, even when a spoken word contains spaces.
+SAMPLE = wordlists.WordList('sample', 'Sample', tuple(
+    wordlists.WordEntry(symbol, 'Prüf Wort ' + symbol)
+    for symbol in 'ÄÖÜẞ' + string.ascii_uppercase
+))
+LISTS = {item.id: item for item in (
+    *wordlists.WORDLISTS.values(), SAMPLE, wordlists.derive_ascii_wordlist(SAMPLE),
+)}
+WORD_GENERATORS = ('password', 'identifier')
+
+
 class V2ContractTests(unittest.TestCase):
     def test_success(self):
         for generator, base, suffix, count in product(RESULTS, BASES, MEDIA, (1, 2)):
@@ -42,11 +55,11 @@ class V2ContractTests(unittest.TestCase):
                     meta = dict(params, alphabet_size=62)
                 else:
                     params.update(words=1, numbers=3, separator='+')
-                    meta = params
+                    meta = dict(params, wordlist='international', wordlist_size=26)
                 data = [{key: PREFIX + value + SUFFIX for key, value in row.items()}
                         for row in RESULTS[generator][:count]]
                 with (
-                    mock.patch.object(app_module.secrets, 'choice', side_effect=['alfa', 'bravo']),
+                    mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B']]),
                     mock.patch.object(app_module.secrets, 'randbelow', side_effect=[7, 8]),
                     mock.patch.object(app_module, '_nanoid_generate_one', side_effect=['a1', 'b2']),
                 ):
@@ -54,6 +67,91 @@ class V2ContractTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(headers['Content-Type'], MEDIA[suffix] + '; charset=utf-8')
                 self.check_success(suffix, body, data, meta)
+
+    @mock.patch.object(wordlists, 'WORDLISTS', LISTS)
+    def test_selected_wordlists(self):
+        for generator, base, name, suffix, count in product(WORD_GENERATORS, BASES, LISTS, MEDIA, (1, 2)):
+            path = base + generator + suffix
+            with self.subTest(path=path, name=name, count=count):
+                settings = dict(count=count, words=4, numbers=3, separator=',', prefix=PREFIX, suffix=SUFFIX)
+                entries = LISTS[name].entries
+                meta = dict(settings, wordlist=name, wordlist_size=len(entries))
+                expected = []
+                for i in range(count):
+                    group = entries[4 * i:4 * i + 4]
+                    number = f',{7 + i:03d}'
+                    value = PREFIX + ','.join(entry.word for entry in group) + number + SUFFIX
+                    if generator == 'password':
+                        expected.append({'password': value})
+                    else:
+                        short = PREFIX + ''.join(entry.symbol for entry in group) + number + SUFFIX
+                        expected.append({'long': value, 'short': short})
+                indices = iter(range(count * 4))
+                with (
+                    mock.patch.object(app_module.secrets, 'choice', new=lambda pool: pool[next(indices)]),
+                    mock.patch.object(app_module.secrets, 'randbelow', side_effect=[7, 8]),
+                ):
+                    status, headers, body = get(path, dict(settings, wordlist=' ' + name.upper() + ' '))
+                self.assertEqual(status, 200)
+                self.assertEqual(headers['Content-Type'], MEDIA[suffix] + '; charset=utf-8')
+                self.check_success(suffix, body, expected, meta)
+                if suffix == '.html':
+                    self.assertIn(f'Word list: {name}</p>', body)
+
+    @mock.patch.object(wordlists, 'WORDLISTS', LISTS)
+    def test_selected_pool_boundaries(self):
+        for generator, name, words in product(WORD_GENERATORS, LISTS, (1, 2)):
+            with self.subTest(generator=generator, name=name, words=words):
+                path = '/v2/' + generator + '.json'
+                size = 30 if name in ('sample', 'din5009-2022') else 26
+                count = size ** words
+                params = dict(wordlist=name, words=words, numbers=0, count=count, separator='')
+                indices = (i for group in product(range(size), repeat=words) for i in group)
+                with mock.patch.object(app_module.secrets, 'choice', new=lambda pool: pool[next(indices)]):
+                    status, _, body = get(path, params)
+                self.assertEqual(status, 200)
+                rows = json.loads(body)['data']
+                self.assertEqual(len(rows), count)
+                for key in rows[0]:
+                    self.assertEqual(len({row[key] for row in rows}), count)
+                with mock.patch.object(app_module.secrets, 'choice') as draw:
+                    status, _, body = get(path, dict(params, count=count + 1))
+                    draw.assert_not_called()
+                self.assertEqual(status, 400)
+                self.assertEqual(json.loads(body)['error']['code'], 'invalid_combination')
+
+    @mock.patch.object(wordlists, 'WORDLISTS', LISTS)
+    def test_longest_selected_entries_at_combined_limits(self):
+        for generator, name in product(WORD_GENERATORS, LISTS):
+            with self.subTest(generator=generator, name=name):
+                params = dict(wordlist=name, words=20, numbers=20, count=1000,
+                              prefix='ä' * 64, suffix='ß' * 64, separator=' ')
+                longest = max(LISTS[name].entries, key=lambda entry: len(entry.word))
+                with (
+                    mock.patch.object(app_module.secrets, 'choice',
+                                      new=lambda pool: max(pool, key=lambda entry: len(entry.word))),
+                    mock.patch.object(app_module.secrets, 'randbelow', side_effect=range(1000)),
+                ):
+                    status, _, body = get('/v2/' + generator + '.json', params)
+                self.assertEqual(status, 200)
+                rows = json.loads(body)['data']
+                self.assertEqual(len(rows), 1000)
+                for i, row in enumerate(rows):
+                    tail = f'{i:020d}' + params['suffix']
+                    value = params['prefix'] + (longest.word + ' ') * 20 + tail
+                    if generator == 'password':
+                        self.assertEqual(row, {'password': value})
+                    else:
+                        short = params['prefix'] + longest.symbol * 20 + ' ' + tail
+                        self.assertEqual(row, {'long': value, 'short': short})
+
+    def test_invalid_wordlist(self):
+        for generator in WORD_GENERATORS:
+            for name in ('', ' ', 'unknown'):
+                self.check_errors(generator, {'wordlist': name}, 400, 'invalid_parameter',
+                                  "'wordlist' must name an available word list.", 'wordlist')
+            self.check_errors(generator, {'wordlist': b'\xff'}, 400, 'invalid_parameter',
+                              "'wordlist' must be valid UTF-8.", 'wordlist')
 
     def check_success(self, suffix, body, data, meta):
         if suffix == '.json':

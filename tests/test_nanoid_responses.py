@@ -31,7 +31,7 @@ class NanoIdResponseTests(unittest.TestCase):
             values = ['0123', '4567'][:count]
             expected_ids = [prefix + value + suffix for value in values]
             with self.subTest(path=path, count=count):
-                with mock.patch.object(app_module, '_nanoid_generate_one', side_effect=values):
+                with mock.patch.object(app_module.generators, '_nanoid_generate_one', side_effect=values):
                     status, headers, body = get(path, {
                         'count': count, 'length': 4, 'lower': 'false', 'upper': 'false',
                         'prefix': prefix, 'suffix': suffix,
@@ -48,7 +48,7 @@ class NanoIdResponseTests(unittest.TestCase):
         for route, extension, key, value in product(ROUTES, extensions, ('prefix', 'suffix'), invalid_values):
             path = route + extension
             with self.subTest(path=path, key=key, value=value), mock.patch.object(
-                app_module, '_nanoid_generate_one'
+                app_module.generators, '_nanoid_generate_one'
             ) as generate:
                 self.assertEqual(get(path, {key: value})[0], 400)
                 generate.assert_not_called()

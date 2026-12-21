@@ -24,7 +24,7 @@ class NanoIdCsvTests(unittest.TestCase):
             for generated_ids, params, expected_body, expected_rows in cases:
                 with self.subTest(path=path, params=params):
                     with mock.patch.object(
-                        app_module, '_nanoid_generate_one', side_effect=generated_ids
+                        app_module.generators, '_nanoid_generate_one', side_effect=generated_ids
                     ):
                         status, headers, body = get(
                             path, dict(params, count=len(generated_ids), length=3)

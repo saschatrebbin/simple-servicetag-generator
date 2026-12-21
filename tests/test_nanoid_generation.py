@@ -77,7 +77,7 @@ class NanoIDGenerationTests(unittest.TestCase):
         expected = [f'{i:03d}' for i in range(1000)]
         for path in ROUTES:
             with self.subTest(path=path), mock.patch.object(
-                app_module, '_nanoid_generate_one', side_effect=expected
+                app_module.generators, '_nanoid_generate_one', side_effect=expected
             ):
                 status, _, body = get(path, params)
                 self.assertEqual(status, 200)
@@ -87,7 +87,7 @@ class NanoIDGenerationTests(unittest.TestCase):
         for path in ROUTES:
             for count, budget in ((2, 1000), (11, 1100)):
                 with self.subTest(path=path, count=count), mock.patch.object(
-                    app_module, '_nanoid_generate_one', side_effect=['A'] * budget
+                    app_module.generators, '_nanoid_generate_one', side_effect=['A'] * budget
                 ) as draw:
                     status, _, body = get(path, {'length': 1, 'count': count, 'prefix': 'partial-'})
                     self.assertEqual(status, 503)

@@ -136,7 +136,7 @@ class HtmlRenderingTests(unittest.TestCase):
         suffix = """  '>&<img src=x onerror=alert(2)>  """
         for count in (1, 2):
             with self.subTest(count=count), mock.patch.object(
-                app_module, '_nanoid_generate_one', side_effect=['ONE', 'TWO']
+                app_module.generators, '_nanoid_generate_one', side_effect=['ONE', 'TWO']
             ):
                 status, headers, body = get(
                     '/api/v2/nanoid.html', {'count': count, 'prefix': prefix, 'suffix': suffix}
@@ -197,7 +197,7 @@ class HtmlRenderingTests(unittest.TestCase):
         expected = prefix + value + suffix
         for fmt in ('json', 'xml', 'csv', 'text'):
             with self.subTest(format=fmt), mock.patch.object(
-                app_module, '_nanoid_generate_one', return_value=value
+                app_module.generators, '_nanoid_generate_one', return_value=value
             ):
                 status, _, body = get('/api/v2/nanoid.' + fmt, {
                     'prefix': prefix, 'suffix': suffix

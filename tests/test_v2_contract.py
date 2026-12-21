@@ -61,7 +61,7 @@ class V2ContractTests(unittest.TestCase):
                 with (
                     mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B']]),
                     mock.patch.object(app_module.secrets, 'randbelow', side_effect=[7, 8]),
-                    mock.patch.object(app_module, '_nanoid_generate_one', side_effect=['a1', 'b2']),
+                    mock.patch.object(app_module.generators, '_nanoid_generate_one', side_effect=['a1', 'b2']),
                 ):
                     status, headers, body = get(path, params)
                 self.assertEqual(status, 200)
@@ -196,14 +196,14 @@ class V2ContractTests(unittest.TestCase):
             self.check_errors(*case)
 
     def test_internal_error_hides_exception_details(self):
-        with mock.patch.object(app_module, '_nanoid_generate_one', side_effect=RuntimeError('private-detail')):
+        with mock.patch.object(app_module.generators, '_nanoid_generate_one', side_effect=RuntimeError('private-detail')):
             self.check_errors('nanoid', {}, 500, 'internal_error', 'An internal error occurred.')
 
     def test_exhaustion_hides_partial_results(self):
         # Exhaust a shortened retry budget with duplicate draws.
         with (
-            mock.patch.object(app_module, '_batch_attempts', return_value=range(2)),
-            mock.patch.object(app_module, 'generate_password', return_value='private-result'),
+            mock.patch.object(app_module.generators, '_batch_attempts', return_value=range(2)),
+            mock.patch.object(app_module.generators, 'generate_password', return_value='private-result'),
         ):
             self.check_errors('password', {'count': 2}, 503, 'generation_exhausted',
                               'Unable to generate enough distinct passwords. Try again or reduce count.')

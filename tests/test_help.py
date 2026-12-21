@@ -276,7 +276,7 @@ class HelpTests(unittest.TestCase):
     def test_nanoid_new_and_existing_routes_return_the_same_formats(self):
         for suffix in ('', '.text', '.json', '.xml', '.csv', '.html'):
             with self.subTest(suffix=suffix), mock.patch.object(
-                app_module, '_nanoid_generate_one', return_value='A1b'
+                app_module.generators, '_nanoid_generate_one', return_value='A1b'
             ):
                 new = get('/v2/nanoid' + suffix, {'length': 3, 'prefix': 'X-'})
                 existing = get('/api/v2/nanoid' + suffix, {'length': 3, 'prefix': 'X-'})

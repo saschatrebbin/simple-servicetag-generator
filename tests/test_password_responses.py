@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
 
-from test_identifier import app_module, get
+from test_identifier import ENTRIES, app_module, get
 
 
 ROUTES = ('/v2/password', '/api/v2/password')
@@ -20,7 +20,7 @@ class PasswordResponseTests(unittest.TestCase):
     def test_default_single_password(self):
         for route, extension in product(ROUTES, ('', '.txt', '.text', '.json')):
             with self.subTest(route=route, extension=extension), mock.patch.object(
-                app_module.secrets, 'choice', side_effect=['alfa', 'bravo']
+                app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B']]
             ), mock.patch.object(app_module.secrets, 'randbelow', return_value=7):
                 status, headers, body = get(route + extension)
             self.assertEqual(status, 200)
@@ -29,6 +29,7 @@ class PasswordResponseTests(unittest.TestCase):
                 self.assertEqual(json.loads(body), {
                     'data': [{'password': 'Alfa-Bravo-007'}],
                     'meta': {
+                        'wordlist': 'international', 'wordlist_size': 26,
                         'count': 1, 'words': 2, 'numbers': 3, 'separator': '-',
                         'prefix': '', 'suffix': '',
                     },
@@ -45,7 +46,7 @@ class PasswordResponseTests(unittest.TestCase):
         passwords = ['Ä-AlfaBravo!', 'Ä-CharlieDelta!']
         for route, extension in product(ROUTES, ('', '.json', '.xml')):
             with self.subTest(route=route, extension=extension), mock.patch.object(
-                app_module.secrets, 'choice', side_effect=['alfa', 'bravo', 'charlie', 'delta']
+                app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B'], ENTRIES['C'], ENTRIES['D']]
             ):
                 status, headers, body = get(route + extension, params)
             self.assertEqual(status, 200)
@@ -53,7 +54,7 @@ class PasswordResponseTests(unittest.TestCase):
                 self.assertEqual(headers['Content-Type'], 'application/json; charset=utf-8')
                 self.assertEqual(json.loads(body), {
                     'data': [{'password': password} for password in passwords],
-                    'meta': params,
+                    'meta': dict(params, wordlist='international', wordlist_size=26),
                 })
             elif extension == '.xml':
                 self.assertEqual(headers['Content-Type'], 'application/xml; charset=utf-8')
@@ -62,7 +63,7 @@ class PasswordResponseTests(unittest.TestCase):
                 self.assertEqual([item.text for item in root.findall('./data/item/password')],
                                  passwords)
                 self.assertEqual({element.tag: element.text or '' for element in root.find('meta')},
-                                 {key: str(value) for key, value in params.items()})
+                                 {key: str(value) for key, value in dict(params, wordlist='international', wordlist_size=26).items()})
             else:
                 self.assertEqual(headers['Content-Type'], 'text/plain; charset=utf-8')
                 self.assertEqual(body, '\n'.join(passwords) + '\n')
@@ -70,7 +71,7 @@ class PasswordResponseTests(unittest.TestCase):
     def test_csv_quotes_commas_and_double_quotes(self):
         for route, separator in product(ROUTES, (',', '"')):
             with self.subTest(route=route, separator=separator), mock.patch.object(
-                app_module.secrets, 'choice', side_effect=['alfa', 'bravo', 'charlie', 'delta']
+                app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B'], ENTRIES['C'], ENTRIES['D']]
             ):
                 status, headers, body = get(route + '.csv', {
                     'count': 2, 'numbers': 0, 'separator': separator,
@@ -85,7 +86,7 @@ class PasswordResponseTests(unittest.TestCase):
         prefix, suffix = '  <b>&"', "'</b>  "
         for route in ROUTES:
             with self.subTest(route=route), mock.patch.object(
-                app_module.secrets, 'choice', side_effect=['alfa', 'bravo']
+                app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B']]
             ):
                 status, headers, body = get(route + '.html', {
                     'count': 2, 'words': 1, 'numbers': 0, 'prefix': prefix, 'suffix': suffix,

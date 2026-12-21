@@ -11,7 +11,7 @@ from unittest import mock
 import xml.etree.ElementTree as ET
 
 from test_html import parse
-from test_identifier import app_module, get
+from test_identifier import ENTRIES, app_module, get
 
 
 BASES = ('/v2/', '/api/v2/')
@@ -42,11 +42,11 @@ class V2ContractTests(unittest.TestCase):
                     meta = dict(params, alphabet_size=62)
                 else:
                     params.update(words=1, numbers=3, separator='+')
-                    meta = params
+                    meta = dict(params, wordlist='international', wordlist_size=26)
                 data = [{key: PREFIX + value + SUFFIX for key, value in row.items()}
                         for row in RESULTS[generator][:count]]
                 with (
-                    mock.patch.object(app_module.secrets, 'choice', side_effect=['alfa', 'bravo']),
+                    mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['B']]),
                     mock.patch.object(app_module.secrets, 'randbelow', side_effect=[7, 8]),
                     mock.patch.object(app_module, '_nanoid_generate_one', side_effect=['a1', 'b2']),
                 ):

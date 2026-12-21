@@ -19,6 +19,9 @@ app_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app_module)
 
 
+ENTRIES = {entry.symbol: entry for entry in app_module.wordlists.get_wordlist('international').entries}
+
+
 def get(path, params=None):
     environ = {}
     setup_testing_defaults(environ)
@@ -49,6 +52,7 @@ class IdentifierTests(unittest.TestCase):
                 result = json.loads(body)
                 self.assertEqual(set(result), {'data', 'meta'})
                 self.assertEqual(result['meta'], {
+                    'wordlist': 'international', 'wordlist_size': 26,
                     'count': 1, 'words': 5, 'numbers': 3, 'separator': '-', 'prefix': '', 'suffix': '',
                 })
                 self.assertEqual(len(result['data']), 1)
@@ -63,17 +67,17 @@ class IdentifierTests(unittest.TestCase):
         params = {'words': 2, 'numbers': 3, 'separator': '_', 'prefix': 'Ä-', 'suffix': '-ß'}
         for path in ('/v2/identifier.json', '/api/v2/identifier.json'):
             with self.subTest(path=path), \
-                 mock.patch.object(app_module.secrets, 'choice', side_effect=['delta', 'sierra']), \
+                 mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['D'], ENTRIES['S']]), \
                  mock.patch.object(app_module.secrets, 'randbelow', return_value=7):
                 status, _, body = get(path, params)
                 self.assertEqual(status, 200)
                 self.assertEqual(json.loads(body), {
                     'data': [{'long': 'Ä-Delta_Sierra_007-ß', 'short': 'Ä-DS_007-ß'}],
-                    'meta': dict(params, count=1),
+                    'meta': dict(params, count=1, wordlist='international', wordlist_size=26),
                 })
 
     def test_empty_separator(self):
-        with mock.patch.object(app_module.secrets, 'choice', side_effect=['delta', 'sierra']), \
+        with mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['D'], ENTRIES['S']]), \
              mock.patch.object(app_module.secrets, 'randbelow', return_value=7):
             status, _, body = get('/api/v2/identifier.json', {'words': 2, 'separator': ''})
         self.assertEqual(status, 200)
@@ -82,14 +86,13 @@ class IdentifierTests(unittest.TestCase):
         self.assertEqual(result['meta']['separator'], '')
 
     def test_without_numbers(self):
-        with mock.patch.object(app_module.secrets, 'choice', side_effect=['delta', 'sierra']):
+        with mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['D'], ENTRIES['S']]):
             status, _, body = get('/v2/identifier.json', {'words': 2, 'numbers': 0})
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)['data'], [{'long': 'Delta-Sierra', 'short': 'DS'}])
 
     def test_duplicate_short_form_is_regenerated(self):
-        with mock.patch.object(app_module, 'prefixlist_international', ('alfa', 'alpha', 'bravo')), \
-             mock.patch.object(app_module.secrets, 'choice', side_effect=['alfa', 'alpha', 'bravo']):
+        with mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['A'], ENTRIES['A'], ENTRIES['B']]):
             status, _, body = get('/v2/identifier.json', {'words': 1, 'numbers': 0, 'count': 2})
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)['data'],
@@ -105,7 +108,7 @@ class IdentifierTests(unittest.TestCase):
         choice.assert_not_called()
 
     def test_excessive_duplicate_draws_fail_cleanly(self):
-        with mock.patch.object(app_module.secrets, 'choice', return_value='alfa') as choice:
+        with mock.patch.object(app_module.secrets, 'choice', return_value=ENTRIES['A']) as choice:
             status, _, body = get('/v2/identifier.json', {'words': 1, 'numbers': 0, 'count': 2})
         self.assertEqual(status, 503)
         self.assertEqual(json.loads(body)['error']['code'], 'generation_exhausted')
@@ -131,7 +134,7 @@ class IdentifierTests(unittest.TestCase):
         self.assertEqual(json.loads(body)['error']['code'], 'unsupported_format')
 
     def test_text_and_csv_are_parseable(self):
-        with mock.patch.object(app_module.secrets, 'choice', return_value='delta'), \
+        with mock.patch.object(app_module.secrets, 'choice', return_value=ENTRIES['D']), \
              mock.patch.object(app_module.secrets, 'randbelow', return_value=7):
             status, headers, text = get('/v2/identifier', {'words': 1})
             self.assertEqual(status, 200)
@@ -143,7 +146,7 @@ class IdentifierTests(unittest.TestCase):
         self.assertEqual(list(csv.DictReader(io.StringIO(body))), [{'long': 'X,"Delta-007', 'short': 'X,"D-007'}])
 
     def test_xml_round_trip(self):
-        with mock.patch.object(app_module.secrets, 'choice', return_value='delta'), \
+        with mock.patch.object(app_module.secrets, 'choice', return_value=ENTRIES['D']), \
              mock.patch.object(app_module.secrets, 'randbelow', return_value=7):
             status, headers, body = get('/v2/identifier.xml', {'words': 1, 'prefix': 'A&B-'})
         self.assertEqual(status, 200)
@@ -158,7 +161,7 @@ class IdentifierTests(unittest.TestCase):
 
     def test_html_escapes_user_input_and_offers_copy(self):
         params = {'count': 2, 'words': 1, 'numbers': 0, 'prefix': '<script>', 'suffix': '</script>'}
-        with mock.patch.object(app_module.secrets, 'choice', side_effect=['delta', 'sierra']):
+        with mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['D'], ENTRIES['S']]):
             status, headers, body = get('/v2/identifier.html', params)
         self.assertEqual(status, 200)
         self.assertIn('text/html', headers['Content-Type'])
@@ -178,14 +181,14 @@ class IdentifierTests(unittest.TestCase):
 
 class PasswordRegressionTests(unittest.TestCase):
     def test_password_route_existing_format_and_parameters(self):
-        with mock.patch.object(app_module.secrets, 'choice', side_effect=['delta', 'sierra']), \
+        with mock.patch.object(app_module.secrets, 'choice', side_effect=[ENTRIES['D'], ENTRIES['S']]), \
              mock.patch.object(app_module.secrets, 'randbelow', return_value=7):
             status, _, body = get('/api/v2/password.json', {'words': 2, 'numbers': 3, 'separator': '_'})
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)['data'], [{'password': 'Delta_Sierra_007'}])
 
     def test_password_without_numbers(self):
-        with mock.patch.object(app_module.secrets, 'choice', return_value='delta'):
+        with mock.patch.object(app_module.secrets, 'choice', return_value=ENTRIES['D']):
             status, _, body = get('/v2/password', {'words': 1, 'numbers': 0})
         self.assertEqual((status, body), (200, 'Delta\n'))
 

@@ -25,6 +25,12 @@ class WordListTests(unittest.TestCase):
     def write(self, data):
         self.path.write_text(json.dumps(data), encoding='utf-8')
 
+    def test_bundled_words_are_prefix_free_even_without_separator(self):
+        for wordlist in wordlists.WORDLISTS.values():
+            words = sorted(entry.word for entry in wordlist.entries)
+            for left, right in zip(words, words[1:]):
+                self.assertFalse(right.startswith(left), (wordlist.id, left, right))
+
     def test_international_compatibility(self):
         expected = ('Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima '
                     'Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey '

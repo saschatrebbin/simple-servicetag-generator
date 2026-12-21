@@ -12,6 +12,7 @@ from bottle import route, run, request, response
 
 import formats
 import validation
+import wordlists
 from errors import ApiError, render_error
 
 secure_random = random.SystemRandom()
@@ -22,7 +23,10 @@ TEMPLATE_LOOKUP = [str(Path(__file__).resolve().parent / 'templates')]
 # The help file is a runtime resource, resolved independently of the working directory.
 HELP_DATA_PATH = Path(__file__).resolve().parent / 'api-help.json'
 
-prefixlist_international = ("alfa", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliett", "kilo", "lima", "mike", "november", "oscar", "papa", "quebec", "romeo", "sierra", "tango", "uniform", "victor", "whiskey", "xray", "yankee", "zulu")
+# V1 ServiceTag historically emits the international words in lowercase.
+prefixlist_international = tuple(
+    entry.word.lower() for entry in wordlists.get_wordlist(wordlists.DEFAULT_ID).entries
+)
 upper_limit = 999
 padding = 3
 
@@ -175,40 +179,41 @@ def _batch_attempts(count):
     return range(max(1000, count * 100))
 
 
-def _generate_word_parts(word_count, number_count):
+def _generate_word_parts(entries, word_count, number_count):
     """Choose the words and number block once for all representations."""
-    words = [secrets.choice(prefixlist_international).capitalize()
-             for _ in range(word_count)]
+    selected = [secrets.choice(entries) for _ in range(word_count)]
     number = (str(secrets.randbelow(10 ** number_count)).zfill(number_count)
               if number_count > 0 else None)
-    return words, number
+    return selected, number
 
 
-def generate_password(word_count, number_count, separator):
+def generate_password(entries, word_count, number_count, separator):
     """Generate a password with the specified parameters."""
-    words, number = _generate_word_parts(word_count, number_count)
+    selected, number = _generate_word_parts(entries, word_count, number_count)
+    words = [entry.word for entry in selected]
     return separator.join(words + ([number] if number is not None else []))
 
 
 def _password_result(params):
     """Build a distinct password batch from validated V2 parameters."""
     count, words, numbers = params['count'], params['words'], params['numbers']
-    # Fixed affixes and separators add no choices to the rendered password.
-    word_choices = len({word.capitalize() for word in prefixlist_international})
-    if count > word_choices ** words * 10 ** numbers:
+    entries = wordlists.get_wordlist(params['wordlist']).entries
+    # Bundled words are prefix-free, so even an empty separator preserves
+    # distinct sequences. The digit block has a fixed width.
+    if count > len(entries) ** words * 10 ** numbers:
         raise ApiError('invalid_combination',
                        "'count' exceeds the number of possible passwords.", 'count')
 
     data, seen = [], set()
     # Match the identifier draw limit even when the pool is nearly exhausted.
     for _ in _batch_attempts(count):
-        password = generate_password(words, numbers, params['separator'])
+        password = generate_password(entries, words, numbers, params['separator'])
         value = params['prefix'] + password + params['suffix']
         if value not in seen:
             seen.add(value)
             data.append({'password': value})
             if len(data) == count:
-                return data, params
+                return data, dict(params, wordlist_size=len(entries))
     raise ApiError('generation_exhausted',
                    'Unable to generate enough distinct passwords. Try again or reduce count.')
 
@@ -217,10 +222,11 @@ def _password_result(params):
 # Identifier: one set of random components, two related representations.
 # ---------------------------------------------------------------------------
 
-def _identifier_generate_one(word_count, number_count, separator, prefix, suffix):
-    words, number = _generate_word_parts(word_count, number_count)
+def _identifier_generate_one(entries, word_count, number_count, separator, prefix, suffix):
+    selected, number = _generate_word_parts(entries, word_count, number_count)
+    words = [entry.word for entry in selected]
     long_parts = words + ([number] if number is not None else [])
-    short_parts = ["".join(word[0].upper() for word in words)]
+    short_parts = ["".join(entry.symbol for entry in selected)]
     if number is not None:
         short_parts.append(number)
     return {
@@ -233,20 +239,20 @@ def _identifier_result(params):
     """Build identifier pairs with distinct short forms from validated parameters."""
     count, words, numbers = params['count'], params['words'], params['numbers']
     separator, prefix, suffix = params['separator'], params['prefix'], params['suffix']
-    # Distinct initials determine the short form, even if the word list changes.
-    pool_size = len({word[0].upper() for word in prefixlist_international}) ** words * 10 ** numbers
+    entries = wordlists.get_wordlist(params['wordlist']).entries
+    pool_size = len(entries) ** words * 10 ** numbers
     if count > pool_size:
         raise ApiError('invalid_combination',
                        "'count' exceeds the number of possible short identifiers.", 'count')
     data, seen = [], set()
     # Limit work even when the requested count nearly exhausts the available pool.
     for _ in _batch_attempts(count):
-        item = _identifier_generate_one(words, numbers, separator, prefix, suffix)
+        item = _identifier_generate_one(entries, words, numbers, separator, prefix, suffix)
         if item["short"] not in seen:
             data.append(item)
             seen.add(item["short"])
             if len(data) == count:
-                return data, params
+                return data, dict(params, wordlist_size=len(entries))
     raise ApiError('generation_exhausted',
                    'Unable to generate enough distinct short identifiers. Reduce count or increase words or numbers.')
 

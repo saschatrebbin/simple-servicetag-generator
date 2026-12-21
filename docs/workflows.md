@@ -211,7 +211,7 @@ unintegrated changes before repeating work or replacing files.
 
 ## Container candidates and releases
 
-The image is `ghcr.io/saschatrebbin/simple-servicetag-generator`. Image tags and Git branches are separate. The [smoke test](../ci/smoke-container.sh) checks service health, Identifier JSON, all three V2 HTML pages, password JSON batches and Nano ID CSV quoting.
+The image is `ghcr.io/saschatrebbin/simple-servicetag-generator`. Image tags and Git branches are separate. The [smoke test](../ci/smoke-container.sh) checks service health, Identifier JSON, all three V2 generator HTML pages, password JSON batches and Nano ID CSV quoting. It also checks the catalogue overview, all three JSON mappings, HTML navigation and detail, German CSV and an unknown list ID.
 
 ### Build and test a candidate
 

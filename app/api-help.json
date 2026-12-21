@@ -177,7 +177,7 @@
       "GET /v2/wordlists returns the catalogue. For GET /v2/wordlists/<id>, replace <id> in the path with a list ID from the catalogue. Both forms also accept the /api/v2/ prefix.",
       "Responses use UTF-8. JSON is the default for both forms. Append .json, .xml, .csv, .txt (.text alias) or .html to the path to select a format.",
       "In JSON and XML, the catalogue provides list summaries in data and the list count and default ID in meta. A detail response provides ordered symbol and word pairs in data and list metadata, including source information, in meta.",
-      "Plain text lists one ID per line or one symbol and word per line separated by a tab. Detail CSV uses the symbol,word header. Keep the source and licence information from the corresponding detail page with downloaded data.",
+      "Plain text lists one ID per line or one symbol and word per line separated by a tab. Detail CSV uses the symbol,word header. Keep the source and licence information from the corresponding detail page with downloaded data and pass it on when sharing the files.",
       "IDs are case-insensitive. Unknown IDs return HTTP 404 not_found. Unsupported format suffixes take precedence and return HTTP 400 unsupported_format as JSON."
     ]
   }

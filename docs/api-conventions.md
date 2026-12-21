@@ -15,6 +15,10 @@ V1 keeps all seven generator paths. Each returns a single unwrapped value with n
 
 `/health`, `/help[.html]` and `<base-route>/help[.html]` keep their own contracts. The generator suffix and error rules below apply to V2 generator GET requests.
 
+## V2 word list catalogue
+
+GET `/v2/wordlists` for summaries and `/v2/wordlists/<id>` for all pairs. Both support `/api/v2/` aliases. The default is JSON. The same suffixes as the generators select JSON, XML, CSV, text or HTML. See [field types and representations](wordlists.md#catalogue-api). IDs ignore case. Unknown lists return 404 `not_found`. Unsupported formats take precedence and return 400 `unsupported_format` in JSON. Other catalogue errors follow the V2 representation rules. Generator selection via an invalid `wordlist` parameter still returns 400.
+
 ## V2 success responses
 
 Append a format suffix to the path, before the query string. All representations use UTF-8 and specify `charset=utf-8`.

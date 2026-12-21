@@ -100,6 +100,18 @@ Use HTTP GET for all routes. V2 is actively developed and can introduce incompat
 
 All three accept `count` (1–1,000), `prefix` and `suffix`. Include any desired punctuation in the prefix or suffix itself. URL-encode special characters. See [API conventions](docs/api-conventions.md) for all defaults, limits, allowed characters and errors.
 
+### V2 word list catalogue
+
+Fetch the available lists, then download a mapping for local use. Your text stays on your device. Both paths default to JSON and also accept the `/api/v2/` prefix.
+
+```bash
+curl 'http://localhost:3000/v2/wordlists'
+curl 'http://localhost:3000/v2/wordlists/din5009-2022'
+curl 'http://localhost:3000/v2/wordlists/international.csv'
+```
+
+Open `/v2/wordlists.html` to browse the tables or `/v2/wordlists/help.html` for usage. See the [catalogue contract and download credits](docs/wordlists.md#catalogue-api) before redistributing data.
+
 ### V1 generators
 
 Each returns one unwrapped value without a trailing newline. Format suffixes are unavailable.

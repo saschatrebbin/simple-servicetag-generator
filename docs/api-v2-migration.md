@@ -4,6 +4,10 @@ Phase 2 updates the three V2 generators in place. The same contract applies to `
 
 All seven V1 generator paths retain their single unwrapped value, content type and lack of a trailing newline. Existing V1 callers can keep using their URLs. Generator usage help and `/health` retain their own response contracts.
 
+## Discovering word lists
+
+Clients can now fetch [the catalogue](wordlists.md#catalogue-api) under either V2 prefix. The new paths default to JSON. Existing generators still default to text. Clients iterating over `/help` should use the documented default for each resource.
+
 ## JSON and XML
 
 Password and Identifier now include `wordlist` and `wordlist_size` in metadata on both paths, even for requests without an explicit selection. Allow these fields in strict schemas. Remove any previously ignored `wordlist` parameter unless it names an [available list](wordlists.md). The default output values and the text and CSV layouts are unchanged.

@@ -114,7 +114,7 @@ class SourceComparisonTests(unittest.TestCase):
         self.write(".github/workflows/build-candidate.yml", "name: candidate\n")
         self.write("app/requirements.txt", "bottle\n")
         self.write("app/simple-servicetag-generator.py", "print('source')\n")
-        for name in ("app_resources", "generators", "diagnostics", "diagnostic_checks"):
+        for name in ("app_resources", "wordlist_catalog", "generators", "diagnostics", "diagnostic_checks"):
             self.write(f"app/{name}.py", "# module\n")
         self.write("app/validation.py", "# validation\n")
         self.write("app/wordlists.py", "# word lists\n")
@@ -162,7 +162,8 @@ class SourceComparisonTests(unittest.TestCase):
                      "app/diagnostics.py", "app/diagnostic_checks.py",
                      "app/validation.py", "app/errors.py", "app/formats.py",
                      "app/wordlists.py", "app/wordlists/international.json",
-                     "app/wordlists/new.json"):
+                     "app/wordlists/new.json", "app/wordlist_catalog.py",
+                     "app/templates/wordlist_detail.tpl"):
             with self.subTest(path=path):
                 source = self.run_git("rev-parse", "HEAD")
                 self.write(path, "# changed\n")

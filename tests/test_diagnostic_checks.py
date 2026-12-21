@@ -47,6 +47,11 @@ class DiagnosticCheckTests(unittest.TestCase):
             with self.assertRaises(checks.Unavailable):
                 checks.CHECKS['generators']()
 
+    def test_catalogue_must_match_registry(self):
+        with mock.patch('wordlist_catalog.catalog_detail', return_value=([], {})):
+            with self.assertRaises((ValueError, KeyError)):
+                checks.CHECKS['wordlists']()
+
     def test_generator_integrity(self):
         for method, rows in (
             ('password_result', []),

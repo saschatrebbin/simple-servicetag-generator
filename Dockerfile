@@ -18,6 +18,7 @@ COPY app/diagnostics.py .
 COPY app/diagnostic_checks.py .
 COPY app/validation.py .
 COPY app/wordlists.py .
+COPY app/wordlist_catalog.py .
 COPY app/wordlists/ ./wordlists/
 COPY app/errors.py .
 COPY app/formats.py .

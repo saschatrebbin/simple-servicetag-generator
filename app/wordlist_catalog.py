@@ -1,6 +1,5 @@
 """Public projections of the validated, in-memory spelling alphabets."""
 import wordlists
-from errors import ApiError
 
 
 def _summary(item):
@@ -20,6 +19,8 @@ def catalog_overview():
 def catalog_detail(list_id):
     item = wordlists.get_wordlist(list_id.lower())
     if item is None:
+        # Keep valid catalogue reads independent of Bottle during local checks.
+        from errors import ApiError
         raise ApiError('not_found', 'Unknown word list.')
     data = [dict(symbol=entry.symbol, word=entry.word) for entry in item.entries]
     meta = _summary(item)

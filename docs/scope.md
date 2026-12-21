@@ -22,7 +22,7 @@ The service is not intended to replace a dedicated password generator or passwor
 
 ## API output and interfaces
 
-V2 Password and Identifier accept a bundled [word list](wordlists.md) by name. The choices are `international`, `din5009-2022` and `din5009-2022-ascii`. User uploads, external lookups and custom files are outside scope. A public list catalogue and detail API are tracked separately in [#53](https://github.com/saschatrebbin/simple-servicetag-generator/issues/53).
+V2 Password and Identifier accept a bundled [word list](wordlists.md) by name. The choices are `international`, `din5009-2022` and `din5009-2022-ascii`. User uploads, external lookups and custom files are outside scope. The read-only [catalogue](wordlists.md#catalogue-api) exposes the same mappings for local client use. Spelling user-supplied text remains a client responsibility.
 
 The API is the main interface. All three V2 generators share text, JSON, XML, CSV and HTML output conventions. V1 preserves its single-value responses and existing paths, including aliases. Help and health have their own contracts. See the [API conventions](api-conventions.md) for the formats and version policy.
 

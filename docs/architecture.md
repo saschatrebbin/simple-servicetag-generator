@@ -29,6 +29,9 @@ flowchart TD
     Router["Bottle routing"]
     Router --> Health["Health endpoint"]
     Router --> Help["JSON and HTML usage help"]
+    Router --> Catalog["wordlist_catalog.py"]
+    Catalog --> Lists
+    Catalog --> Formats
     Router --> V1["V1 generators"]
     Router --> V2["V2 generators"]
     Health --> Runtime["Process runtime state"]
@@ -52,6 +55,7 @@ flowchart TD
 ```
 
 - **Routing and validation.** The V2 dispatcher resolves the format and generator. `validation.py` decodes query values, applies defaults and checks the supported parameters before generation.
+- **Catalogue.** After matching help routes and before dispatching generic V2 generators, the router resolves the requested format (JSON by default). `wordlist_catalog.py` projects approved fields from the loaded registry. `formats.py` renders the result with no new data load or random draws. See [ADR 0031](decisions/0031-word-list-catalogue.md).
 - **Word lists.** [The registry](wordlists.md) loads and validates the explicitly bundled UTF-8 JSON files once at import, relative to `wordlists.py`. Missing or invalid input stops startup. V1 derives its lowercase tuple from the international entries. V2 resolves a canonical ID in memory and draws paired words and symbols. Requests cannot supply file paths.
 - **Generation:** V1 routes generate service tags, word-based passwords, or short tokens. V2 password and identifier generation share the helper that selects words and digits. Nano ID has its own alphabet and character-generation helpers. Random selection uses Python's `secrets` module and the operating system's randomness source.
 - **V2 responses.** `formats.py` renders successful results and effective settings in the selected format. `errors.py` maps generator errors to HTTP statuses and formats their bodies. Unexpected V2 generator failures return a generic message, including in debug mode.
@@ -73,6 +77,7 @@ flowchart TD
 | `/v1/...` | Existing service tag, word-based password, and short-token generators, including existing aliases. |
 | `/v2/password` and `/api/v2/password` | Configurable word-based passwords, singly or in batches. |
 | `/v2/identifier` and `/api/v2/identifier` | Long and short identifier forms derived from the same random parts. |
+| `/v2/wordlists` and `/api/v2/wordlists` | Read-only overview and complete mappings by ID. |
 | `/v2/nanoid` and `/api/v2/nanoid` | Configurable Nano ID generation. |
 
 A V2 generator receives validated parameters and returns a collection of results plus effective settings. The shared response contract covers output formats and errors on both V2 path variants. V1 keeps its exact single-value response format, including its content type and absence of a trailing newline. See the [API conventions](api-conventions.md) and [V2 migration guide](api-v2-migration.md).
@@ -100,7 +105,7 @@ These values are not shared across separate processes or installations and do no
 
 For the regular application start, `APP_DEBUG` is case-insensitive and surrounding whitespace is ignored. `true`, `1`, `yes`, and `on` enable debugging. `false`, `0`, `no`, `off`, an empty value, or an unset variable disable it. Other values cause a startup error before the server starts. Bottle's own error responses can expose traceback details in debug mode. The choice and alternatives are recorded in the [APP_DEBUG decision](decisions/0001-parse-app-debug-as-boolean.md).
 
-The checked-in Dockerfile uses `python:3.14-slim`. It copies the application entry point, `diagnostics.py`, `diagnostic_checks.py`, `app_resources.py`, `generators.py`, `validation.py`, `wordlists.py`, the complete `app/wordlists/` directory, `formats.py`, `errors.py`, `app/api-help.json`, the templates and `app/requirements.txt` into `/code`. It installs the pinned Bottle version and runs the Python application. It declares no application data volume. Actual port publishing, reverse proxies, TLS, and any access restrictions are deployment decisions outside the Dockerfile.
+The checked-in Dockerfile uses `python:3.14-slim`. It copies the application entry point, `diagnostics.py`, `diagnostic_checks.py`, `app_resources.py`, `generators.py`, `validation.py`, `wordlists.py`, `wordlist_catalog.py`, the complete `app/wordlists/` directory, `formats.py`, `errors.py`, `app/api-help.json`, the templates and `app/requirements.txt` into `/code`. It installs the pinned Bottle version and runs the Python application. It declares no application data volume. Actual port publishing, reverse proxies, TLS, and any access restrictions are deployment decisions outside the Dockerfile.
 
 The repository also contains an unmodified copy of [Bottle 0.13.5](https://github.com/bottlepy/bottle/releases/tag/0.13.5) at `app/bottle.py`, with its MIT license in `app/BOTTLE-LICENSE`. This copy is not included in the container image. When the application is started directly from `app/`, Python normally imports the adjacent copy; the test suite prefers an installed Bottle distribution and falls back to the local copy. The vendored file and the pinned package must be updated together. The tests check that their versions match and, when Bottle is installed, that its module is byte-for-byte identical to the vendored file.
 
@@ -128,7 +133,7 @@ Generator randomness, entropy, collision limits, and suitable-use considerations
 
 ## 7. Tests, build, and publication
 
-The GitHub Actions validation workflow runs for pull requests targeting `main` and pushes to `main`. It runs the test suite under Python 3.14 and Node.js 24, then builds a temporary local image without publishing it. The [smoke test](../ci/smoke-container.sh) runs text and JSON diagnostics in fresh containers without networking, then checks `/health`, V2 Identifier JSON, the three V2 HTML pages, a two-password JSON batch and Nano ID CSV quoting.
+The GitHub Actions validation workflow runs for pull requests targeting `main` and pushes to `main`. It runs the test suite under Python 3.14 and Node.js 24, then builds a temporary local image without publishing it. The [smoke test](../ci/smoke-container.sh) runs text and JSON diagnostics in fresh containers without networking, then checks `/health`, V2 Identifier JSON, the three V2 generator HTML pages, a two-password JSON batch and Nano ID CSV quoting. It also checks the catalogue overview, all three JSON mappings, HTML navigation and detail, German CSV and an unknown list ID.
 
 The separate candidate workflow runs on explicit request for a selected source branch. It records a build identifier, source commit and registry digest, and sets `:candidate` only after testing the image. After manual testing and owner approval on a pull request, a merged-PR workflow checks the candidate and image inputs and promotes the same digest to `:stable` and the compatibility alias `:master`. A merge without an explicit candidate approval does not publish an image. See [container candidates and releases](workflows.md#container-candidates-and-releases). Updating a running installation requires a [separate deployment request](workflows.md#deployment-and-rollback).
 

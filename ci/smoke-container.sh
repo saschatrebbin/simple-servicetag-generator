@@ -59,3 +59,30 @@ assert (result["meta"]["wordlist"], result["meta"]["wordlist_size"]) == ("din500
 words = {item["password"] for item in result["data"]}
 assert len(words) == 26 and "Muenchen" in words and all(w.isascii() for w in words)
 '
+
+catalog=http://127.0.0.1:3000/v2/wordlists
+curl --fail --silent "$catalog" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+assert data["meta"] == {"count": 3, "default": "international"}
+assert [row["size"] for row in data["data"]] == [26, 30, 26]
+'
+for id in international din5009-2022 din5009-2022-ascii; do
+  curl --fail --silent "$catalog/$id" | python3 -c '
+import json, sys
+result = json.load(sys.stdin)
+name = sys.argv[1]
+assert result["meta"]["id"] == name
+assert len(result["data"]) == (30 if name == "din5009-2022" else 26)
+if name.endswith("-ascii"):
+    assert all(v.isascii() for row in result["data"] for v in row.values())
+' "$id"
+done
+curl --fail --silent "$catalog.html" | python3 -c 'import sys; assert "/v2/wordlists/international.html" in sys.stdin.read()'
+curl --fail --silent "$catalog/international.html" | python3 -c 'import sys; assert "Juliett" in sys.stdin.read()'
+curl --fail --silent "$catalog/din5009-2022.csv" | python3 -c '
+import csv, sys
+header, *rows = csv.reader(sys.stdin)
+assert header == ["symbol", "word"] and len(rows) == 30
+'
+test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$catalog/unknown")" = 404

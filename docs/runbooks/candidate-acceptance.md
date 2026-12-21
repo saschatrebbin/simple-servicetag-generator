@@ -117,6 +117,53 @@ print("Candidate HTTP checks passed")
 PY
 ```
 
+## Verify the catalogue
+
+From the repository root at the candidate source revision, with the same HTTPS `BASE`, run the following check. It fetches all 56 representations and compares each complete JSON mapping with both generator pools and the local registry. It prints no generated values.
+
+```bash
+PYTHONPATH=app python3 - <<'PY'
+import json, os
+from urllib.request import urlopen
+import wordlists
+
+base = os.environ["BASE"].rstrip("/")
+assert base.startswith("https://")
+
+def fetch(path, media="application/json"):
+    with urlopen(base + path, timeout=15) as response:
+        assert response.status == 200 and response.url == base + path
+        assert response.headers.get_content_type() == media
+        assert response.headers.get_content_charset() == "utf-8"
+        return response.read().decode("utf-8")
+
+formats = {"": "application/json", ".json": "application/json", ".xml": "application/xml",
+           ".csv": "text/csv", ".txt": "text/plain", ".text": "text/plain", ".html": "text/html"}
+ids = wordlists.available_wordlists()
+for prefix in ("/v2/wordlists", "/api/v2/wordlists"):
+    for name in ("", *ids):
+        path = prefix + ("/" + name if name else "")
+        bodies = {ext: fetch(path + ext, media) for ext, media in formats.items()}
+        assert all(bodies.values()) and bodies[""] == bodies[".json"]
+        assert bodies[".txt"] == bodies[".text"]
+        rows = json.loads(bodies[""])["data"]
+        if name:
+            assert rows == [dict(symbol=e.symbol, word=e.word) for e in wordlists.get_wordlist(name).entries]
+        else:
+            assert [r["id"] for r in rows] == list(ids)
+for name in ids:
+    entries = wordlists.get_wordlist(name).entries
+    query = f"?wordlist={name}&words=1&numbers=0&count={len(entries)}"
+    pairs = json.loads(fetch("/v2/identifier.json" + query))["data"]
+    words = json.loads(fetch("/v2/password.json" + query))["data"]
+    assert sorted((r["short"], r["long"]) for r in pairs) == sorted((e.symbol, e.word) for e in entries)
+    assert sorted(r["password"] for r in words) == sorted(e.word for e in entries)
+print("Catalogue checks passed")
+PY
+```
+
+Open `/v2/wordlists.html` on desktop and a phone. Follow the three detail links, the derived list's source list, the help link and the format links. Check layout, umlauts, ẞ, credits, and saved TXT and CSV files. Verify the HTTP Link headers separately and keep the notices with the downloads.
+
 ## Check browser copy controls
 
 On Password and Identifier pages, verify that the displayed list name stays outside both individual and batch clipboard values.

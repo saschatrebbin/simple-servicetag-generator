@@ -20,11 +20,37 @@ class WordListTests(unittest.TestCase):
         self.path = Path(directory.name) / 'test.json'
         self.paths = (APP_DIR / 'wordlists' / 'international.json',
                       APP_DIR / 'wordlists' / 'din5009-2022.json', self.path)
-        self.sample = dict(id='test', name='Test', source='Synthetic', version='1',
+        self.sample = dict(id='test', name='Test', description='Synthetic', language='en',
+                           source='https://example.org/test', version='1',
                            entries=[dict(symbol='Ä', word='Two words')])
 
     def write(self, data):
         self.path.write_text(json.dumps(data), encoding='utf-8')
+
+    def test_public_metadata_and_derivation(self):
+        self.assertEqual(wordlists.available_wordlists(),
+                         ('international', 'din5009-2022', 'din5009-2022-ascii'))
+        original, german, derived = wordlists.WORDLISTS.values()
+        self.assertEqual([(item.language, item.version, item.size, item.ascii_only, item.derived_from)
+                          for item in (original, german, derived)], [
+            ('en', '1', 26, True, None),
+            ('de', '2022-06', 30, False, None),
+            ('de', '2022-06-project-1', 26, True, german.id),
+        ])
+        self.assertIn('e8555124ec1fcf31e179833c7c54e74a87f774c7', original.source)
+        self.assertIsNone(original.license)
+        self.assertIn('oldid=273105000', german.source)
+        self.assertIn('action=history', german.attribution)
+        self.assertIn('Wikipedia contributors', german.changes)
+        self.assertEqual(german.license, 'https://creativecommons.org/licenses/by-sa/4.0/')
+        for key in ('source', 'attribution', 'license'):
+            self.assertEqual(getattr(derived, key), getattr(german, key))
+        self.assertIn(german.changes, derived.changes)
+        self.assertIn('transliterates', derived.changes)
+
+    def test_ascii_only_checks_symbols_and_words(self):
+        for symbol, word in (('Ä', 'Test'), ('A', 'Ä')):
+            self.assertFalse(WordList('test', 'Test', (WordEntry(symbol, word),)).ascii_only)
 
     def test_bundled_words_are_prefix_free_even_without_separator(self):
         for wordlist in wordlists.WORDLISTS.values():
@@ -83,6 +109,14 @@ class WordListTests(unittest.TestCase):
         bad = [None, [], dict(self.sample, id='international'),
                dict(self.sample, id='INTERNATIONAL'), dict(self.sample, id='MixedCase'),
                dict(self.sample, id='din5009-2022-ascii')]
+        for list_id in ('help', 'test.csv', 'sub/path', 'ä', 'a b', 'test_id'):
+            bad.append(dict(self.sample, id=list_id))
+        for key in ('attribution', 'license', 'changes'):
+            for value in (True, '', ' A'):
+                bad.append(dict(self.sample, **{key: value}))
+        for key in ('source', 'attribution', 'license'):
+            for value in ('javascript:alert(1)', 'https://', 'https://example.org/a b'):
+                bad.append(dict(self.sample, **{key: value}))
         for key in self.sample:
             partial = self.sample.copy()
             del partial[key]

@@ -72,6 +72,8 @@ class DiagnosticsSystemTests(unittest.TestCase):
 
     def test_missing_and_broken_resources(self):
         for path, broken, failures in (
+            ('templates/wordlists.tpl', PRIVATE, {'templates': 'failed'}),
+            ('templates/wordlist_detail.tpl', PRIVATE, {'templates': 'failed'}),
             ('api-help.json', PRIVATE, {'help': 'failed'}),
             ('templates/partials/header.tpl', f'% raise ValueError("{PRIVATE}")', {'templates': 'failed'}),
             ('wordlists/din5009-2022.json', PRIVATE, {'wordlists': 'failed', 'generators': 'skipped'}),

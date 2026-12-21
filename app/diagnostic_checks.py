@@ -32,11 +32,12 @@ def _runtime():
     except ValueError:
         # Resource validation runs during import. Report bad data under wordlists
         # and still check the modules that depend on the registry for syntax.
-        for name in ('generators.py', 'validation.py'):
+        for name in ('generators.py', 'validation.py', 'wordlist_catalog.py'):
             compile((_ROOT / name).read_bytes(), name, 'exec')
     else:
         import_module('generators')
         import_module('validation')
+        import_module('wordlist_catalog')
 
 
 def _configuration():
@@ -57,7 +58,7 @@ def _help():
     resources = _require('app_resources')
     data = resources.read_help_data(_ROOT / 'api-help.json')
     required = {'health', 'v1.servicetag', 'v1.simple-password', 'v1.long-password',
-                'v1.short-token', 'v2.password', 'v2.identifier', 'v2.nanoid'}
+                'v1.short-token', 'v2.password', 'v2.identifier', 'v2.nanoid', 'v2.wordlists'}
     if not required.issubset(data):
         raise ValueError
 
@@ -77,6 +78,12 @@ def _templates():
                  generator_formats=['text'], examples=[])
     render('help_overview', endpoints=[entry])
     render('help_detail', entry=entry, format_value=json.dumps)
+    summary = dict(id='sample', name='Sample', description='Example', language='en',
+                   size=1, version='1', ascii_only=True, derived_from=None)
+    render('wordlists', data=[summary], meta=dict(default='sample', count=1))
+    render('wordlist_detail', data=[dict(symbol='S', word='Sample')],
+           meta=dict(summary, source='https://example.org/', attribution=None,
+                     license=None, changes=None))
     render('error', error=dict(code='example', message='Sample'))
     meta = dict(count=1, wordlist='example')
     render('password', data=[dict(password='Sample')], meta=meta)
@@ -87,8 +94,19 @@ def _templates():
 def _wordlists():
     # Import runs the same startup validation and ASCII derivation as the service.
     lists = import_module('wordlists')
-    if lists.get_wordlist(lists.DEFAULT_ID) is None:
+    catalog = _require('wordlist_catalog')
+    rows, meta = catalog.catalog_overview()
+    if (meta != dict(count=len(lists.WORDLISTS), default=lists.DEFAULT_ID)
+            or [row['id'] for row in rows] != list(lists.available_wordlists())
+            or rows[0]['id'] != lists.DEFAULT_ID):
         raise ValueError
+    for row in rows:
+        item = lists.get_wordlist(row['id'])
+        pairs, details = catalog.catalog_detail(item.id)
+        if (row['size'] != len(item.entries) or row['version'] != item.version
+                or not row.items() <= details.items() or details['source'] != item.source
+                or pairs != [dict(symbol=e.symbol, word=e.word) for e in item.entries]):
+            raise ValueError
 
 
 def _generators():

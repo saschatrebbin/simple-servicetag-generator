@@ -180,6 +180,18 @@ The unversioned endpoint returns JSON with `status`, `timestamp`, `uptime_second
 - **Sensitive data:** Consider who can see terminal output, logs, browser pages and clipboard history. Avoid logging generated secrets. The service does not clear the clipboard.
 - **Network access:** The standalone server uses HTTP and has no built-in authentication or rate limiting. Before exposing it beyond localhost, provide TLS, access controls and appropriate logging protection, for example through a reverse proxy.
 
+## Local diagnostics
+
+Check the installed modules, settings, help, templates, word lists and generators without starting the web server.
+
+```bash
+python app/diagnostics.py
+python app/diagnostics.py --check generators --json
+docker compose exec -T app python diagnostics.py
+```
+
+Use [local diagnostics](docs/runbooks/local-diagnostics.md) for installation problems and `/health` to check the running service over HTTP.
+
 ## Development and testing
 
 With the Python environment active and Node.js 24 available, run the suite from the repository root.

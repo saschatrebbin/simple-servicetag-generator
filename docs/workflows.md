@@ -123,6 +123,8 @@ See [review and completion decisions](decisions/0024-pull-requests-reviews-and-c
 
 ## Running tests
 
+Use [local diagnostics](runbooks/local-diagnostics.md) to investigate problems with a specific installation. Run `python app/diagnostics.py` from the repository root. For changes to the command, verify individual groups, failure isolation and both output formats in addition to the suite. Image smoke tests run diagnostics in isolated containers. Repeat the checks in the running candidate before release.
+
 ### Test requirements
 
 Use the relevant rows together when a change spans multiple areas. Run PR

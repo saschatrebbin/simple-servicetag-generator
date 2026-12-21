@@ -104,8 +104,9 @@ When a decision changes:
    marked history section or archive file and note when and why it changed.
 
 The decisions directory may initially contain a placeholder until the first record is added. The directory listing
-is the overview; no separately maintained or generated index is required. See `docs/workflows.md` for the complete
-decision workflow.
+is the overview; no separately maintained or generated index is required. Follow the [project workflows](docs/workflows.md) for
+decisions, branch and PR conventions, testing, independent review, release approval and completion.
+For work spanning multiple sessions, use the [checkpoint template](docs/workflows.md#parallel-and-agent-assisted-development).
 
 If a required document or an agreed workflow is missing or incomplete, flag the gap before starting new feature work.
 Other recurring workflows can be agreed and documented later; their absence alone does not block work.

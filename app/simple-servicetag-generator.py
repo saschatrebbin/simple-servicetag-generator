@@ -14,6 +14,7 @@ import app_resources
 import generators
 import formats
 import validation
+import wordlist_catalog
 import wordlists
 from errors import ApiError, render_error
 
@@ -151,6 +152,40 @@ def generate_long_password():
 @route('/v1/short-token')
 def generate_short_token():
     return "{0}".format("#" + ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(9)))
+
+# Keep help above this namespace and generic generators below it. Bottle
+# registers decorators bottom-up, so match format suffixes before bare IDs.
+@route('/v2/wordlists')
+@route('/api/v2/wordlists')
+@route('/v2/wordlists.<format_type>')
+@route('/api/v2/wordlists.<format_type>')
+@route('/v2/wordlists/<list_id>')
+@route('/api/v2/wordlists/<list_id>')
+@route('/v2/wordlists/<list_id:re:[^/.]+>.<format_type>')
+@route('/api/v2/wordlists/<list_id:re:[^/.]+>.<format_type>')
+def wordlist_resource(list_id=None, format_type=None):
+    fmt = 'json'
+    try:
+        fmt = formats.resolve_format(format_type, default='json')
+        if list_id is None:
+            data, meta = wordlist_catalog.catalog_overview()
+            kind = 'wordlists'
+        else:
+            data, meta = wordlist_catalog.catalog_detail(list_id)
+            kind = 'wordlist_detail'
+        result = formats.render(kind, data, meta, fmt)
+        # Keep the plain text and CSV payloads usable as line-oriented data.
+        if fmt in ('text', 'csv'):
+            links = ['<https://github.com/saschatrebbin/simple-servicetag-generator/blob/main/docs/wordlists.md>; rel="describedby"']
+            if meta.get('license'):
+                links.append(f'<{meta["license"]}>; rel="license"')
+            result.set_header('Link', ', '.join(links))
+        return result
+    except ApiError as error:
+        return render_error(error, fmt)
+    except Exception:
+        return render_error(ApiError('internal_error', 'Internal server error.'), fmt)
+
 
 # V2 generators
 # Register the V2 generator namespace after the independent help routes.

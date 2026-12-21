@@ -26,6 +26,7 @@ EXPECTED_ROUTES = {
     '/v2/password': ['/api/v2/password'],
     '/v2/identifier': ['/api/v2/identifier'],
     '/v2/nanoid': ['/api/v2/nanoid'],
+    '/v2/wordlists': ['/api/v2/wordlists'],
 }
 
 
@@ -163,7 +164,30 @@ class HelpTests(unittest.TestCase):
                             self.assertEqual(len(item['id']), expected_meta['length'] + affix_length)
                     self.assertEqual(len({item[fields[0]] for item in items}), len(items))
 
-    def test_v2_help_formats_match_generator_content_types(self):
+    def test_catalogue_help_examples_and_detail_paths(self):
+        help_entry = self.assert_json_response('/v2/wordlists/help', 200)
+        self.assertEqual(help_entry['parameters'], {})
+        self.assertIn('/v2/wordlists/&lt;id&gt;', get('/v2/wordlists/help.html')[2])
+        examples = [item['request'] for item in help_entry['examples']]
+        self.assertIn('/v2/wordlists', examples)
+        self.assertIn('/v2/wordlists.html', examples)
+        ids = {path.rsplit('/', 1)[1].split('.')[0] for path in examples
+               if path.startswith('/v2/wordlists/')}
+        self.assertEqual(ids, set(app_module.wordlists.available_wordlists()))
+        types = {'.html': 'text/html', '.csv': 'text/csv', '.json': 'application/json',
+                 '': 'application/json'}
+        for path in examples:
+            for prefix in ('', '/api'):
+                with self.subTest(path=prefix + path):
+                    status, headers, body = get(prefix + path)
+                    self.assertEqual(status, 200)
+                    media = types[Path(path).suffix]
+                    self.assertIn(media, headers['Content-Type'])
+                    if media == 'application/json':
+                        self.assertTrue(json.loads(body)['data'])
+        self.assert_json_response('/v2/wordlists/international/help', 404)
+
+    def test_v2_help_formats_match_content_types(self):
         content_types = {
             'text': 'text/plain', 'json': 'application/json', 'xml': 'application/xml',
             'csv': 'text/csv', 'html': 'text/html',
@@ -173,13 +197,14 @@ class HelpTests(unittest.TestCase):
                 continue
             help_entry = self.assert_json_response(path + '/help', 200)
             self.assertCountEqual(help_entry['generator_formats'], content_types)
+            default = 'json' if path == '/v2/wordlists' else 'text'
             for suffix in ('', 'txt', *help_entry['generator_formats']):
                 with self.subTest(path=path, suffix=suffix):
                     request = path + '.' + suffix if suffix else path
                     status, headers, _ = get(request)
                     self.assertEqual(status, 200)
                     self.assertEqual(headers['Content-Type'].split(';')[0],
-                                     content_types['text' if suffix in ('', 'txt') else suffix])
+                                     content_types['text' if suffix == 'txt' else suffix or default])
 
     def test_v1_help_examples_return_legacy_text_values(self):
         for path in EXPECTED_ROUTES:
@@ -253,10 +278,13 @@ class HelpTests(unittest.TestCase):
                 with self.subTest(case=label), mock.patch.object(app_module, 'HELP_DATA_PATH', path):
                     for help_path in ('/help', '/help.html', '/v2/nanoid/help',
                                       '/v2/nanoid/help.html', '/api/v2/nanoid/help',
-                                      '/api/v2/nanoid/help.html'):
+                                      '/api/v2/nanoid/help.html', '/v2/wordlists/help',
+                                      '/v2/wordlists/help.html', '/api/v2/wordlists/help',
+                                      '/api/v2/wordlists/help.html'):
                         self.assertEqual(self.assert_json_response(help_path, 500),
                                          {'error': 'Help information unavailable.'})
                     self.assert_json_response('/health', 200)
+                    self.assert_json_response('/v2/wordlists', 200)
                     self.assertEqual(get('/v1/servicetag')[0], 200)
                     status, _, body = get('/v2/nanoid.json', {'length': 3})
                     self.assertEqual(status, 200)

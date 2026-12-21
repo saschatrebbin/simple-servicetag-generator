@@ -157,5 +157,28 @@
       "HTTP 400 covers invalid_parameter, invalid_combination (such as a count exceeding the possible distinct results) and unsupported_format. Unknown V2 generators return 404 not_found, unexpected failures return 500 internal_error with a generic message, and exhausted retries return 503 generation_exhausted without partial results.",
       "Errors provide a code, an English message and a parameter when applicable. They use the requested format except that .csv errors are plain text and unsupported format suffixes return JSON. JSON errors wrap these fields in error, and XML errors use response/error."
     ]
+  },
+  "v2.wordlists": {
+    "name": "Word lists",
+    "summary": "Browse available word lists and retrieve their complete character-to-word mappings.",
+    "method": "GET",
+    "path": "/v2/wordlists",
+    "aliases": ["/api/v2/wordlists"],
+    "parameters": {},
+    "generator_formats": ["json", "xml", "csv", "text", "html"],
+    "examples": [
+      {"description": "List available word lists as JSON.", "request": "/v2/wordlists"},
+      {"description": "Browse the catalogue in a browser.", "request": "/v2/wordlists.html"},
+      {"description": "Read the international mapping as JSON.", "request": "/v2/wordlists/international"},
+      {"description": "Read the complete German mapping.", "request": "/v2/wordlists/din5009-2022.json"},
+      {"description": "Download the project ASCII variant as CSV.", "request": "/v2/wordlists/din5009-2022-ascii.csv"}
+    ],
+    "notes": [
+      "GET /v2/wordlists returns the catalogue. For GET /v2/wordlists/<id>, replace <id> in the path with a list ID from the catalogue. Both forms also accept the /api/v2/ prefix.",
+      "Responses use UTF-8. JSON is the default for both forms. Append .json, .xml, .csv, .txt (.text alias) or .html to the path to select a format.",
+      "In JSON and XML, the catalogue provides list summaries in data and the list count and default ID in meta. A detail response provides ordered symbol and word pairs in data and list metadata, including source information, in meta.",
+      "Plain text lists one ID per line or one symbol and word per line separated by a tab. Detail CSV uses the symbol,word header. Keep the source and licence information from the corresponding detail page with downloaded data.",
+      "IDs are case-insensitive. Unknown IDs return HTTP 404 not_found. Unsupported format suffixes take precedence and return HTTP 400 unsupported_format as JSON."
+    ]
   }
 }

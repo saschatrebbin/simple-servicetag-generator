@@ -39,6 +39,18 @@
                                  margin: 1em 0; padding: 1em; }
         .help-page .help-entry h2 { margin-top: 0; }
         .help-page .help-parameters li, .help-page .help-examples li { margin-bottom: 1em; }
+        .catalogue { overflow-wrap: anywhere; }
+        .catalogue nav { display: flex; flex-wrap: wrap; gap: .5em 1em; }
+        .catalogue table { border-collapse: collapse; width: 100%; margin: 1.5em 0; }
+        .catalogue th, .catalogue td { padding: .5em; border-bottom: 1px solid #ddd; text-align: left; }
+        .catalogue thead { background: #f5f5f5; }
+        .catalogue td[lang] { white-space: pre-wrap; }
+        .catalogue dl { display: grid; grid-template-columns: auto 1fr; gap: .25em 1em; }
+        .catalogue dt { font-weight: bold; }
+        .catalogue dd { margin: 0; }
+        @media (max-width: 32em) {
+            .catalogue th, .catalogue td { padding: .4em .2em; font-size: .9em; }
+        }
     </style>
 </head>
 <body class="{{page_class}}">

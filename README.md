@@ -10,7 +10,7 @@ Simple ServiceTag Generator is a lightweight, self-hosted HTTP service for gener
 ## Features
 
 - Generate one value or a batch of up to 1,000 distinct results with the V2 API.
-- Choose words, digit counts, separators or a Nano ID alphabet, and add literal prefixes and suffixes.
+- Set word and digit counts, choose separators or Nano ID character groups, and add literal prefixes and suffixes.
 - Use text, JSON, XML or CSV in scripts, or copy results from an HTML page.
 - Explore the [built-in API help](#api-help) in a browser or request it as JSON.
 

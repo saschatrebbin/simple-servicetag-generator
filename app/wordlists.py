@@ -1,9 +1,11 @@
 """Load the bundled spelling alphabets once, before accepting requests."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 from pathlib import Path
+import re
 import string
 from types import MappingProxyType
+from urllib.parse import urlsplit
 
 
 DEFAULT_ID = 'international'
@@ -25,6 +27,22 @@ class WordList:
     id: str
     name: str
     entries: tuple[WordEntry, ...]
+    description: str = ''
+    language: str = ''
+    version: str = ''
+    source: str = ''
+    attribution: str | None = None
+    license: str | None = None
+    changes: str | None = None
+    derived_from: str | None = None
+
+    @property
+    def size(self):
+        return len(self.entries)
+
+    @property
+    def ascii_only(self):
+        return all(entry.symbol.isascii() and entry.word.isascii() for entry in self.entries)
 
 
 def _text(value):
@@ -52,17 +70,25 @@ def _read(path):
     data = json.loads(path.read_text(encoding='utf-8'))
     if not isinstance(data, dict) or not isinstance(data.get('entries'), list):
         raise ValueError('Expected an object with an entries array')
-    for key in ('id', 'name', 'source', 'version'):
-        _text(data.get(key))
-    # Query selection lowercases IDs. Reject unreachable or shadowed names.
-    if data['id'] != data['id'].lower():
-        raise ValueError('Expected a lowercase word list ID')
+    metadata = {key: _text(data.get(key))
+                for key in ('id', 'name', 'description', 'language', 'source', 'version')}
+    # Reserve the help path and keep format suffixes distinct from IDs.
+    if data['id'] == 'help' or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', data['id']):
+        raise ValueError('Invalid or reserved word list ID')
+    for key in ('attribution', 'license', 'changes'):
+        if data.get(key) is not None:
+            metadata[key] = _text(data[key])
+    for key in ('source', 'attribution', 'license'):
+        if key in metadata:
+            url = urlsplit(metadata[key])
+            if url.scheme != 'https' or not url.hostname or any(c.isspace() for c in metadata[key]):
+                raise ValueError('Expected an HTTPS link')
     entries = []
     for item in data['entries']:
         if not isinstance(item, dict):
             raise ValueError('Expected a symbol and word object')
         entries.append(WordEntry(item.get('symbol'), item.get('word')))
-    return _validate(WordList(data['id'], data['name'], tuple(entries)))
+    return _validate(WordList(entries=tuple(entries), **metadata))
 
 
 def derive_ascii_wordlist(source):
@@ -73,7 +99,13 @@ def derive_ascii_wordlist(source):
     if len(entries) != 26 or not all(entry.word.isascii() for entry in entries):
         raise ValueError('Expected ASCII words for all symbols A–Z')
     # Transliteration can introduce duplicate words even for a valid source.
-    return _validate(WordList(source.id + '-ascii', source.name + ' (project ASCII variant)', entries))
+    changes = 'The project ASCII variant keeps symbols A-Z and transliterates umlauts in words.'
+    return _validate(replace(
+        source, id=source.id + '-ascii', name=source.name + ' (ASCII)', entries=entries,
+        description='Project ASCII variant of the ' + source.name + '.',
+        version=source.version + '-project-1', derived_from=source.id,
+        changes=f'{source.changes} {changes}' if source.changes else changes,
+    ))
 
 
 def load_wordlists(paths=_FILES):

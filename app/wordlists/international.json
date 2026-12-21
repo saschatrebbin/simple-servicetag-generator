@@ -1,8 +1,10 @@
 {
   "id": "international",
-  "name": "International",
-  "source": "Simple ServiceTag Generator, app/simple-servicetag-generator.py, prefixlist_international (ICAO-inspired)",
-  "version": "e8555124ec1fcf31e179833c7c54e74a87f774c7",
+  "name": "International spelling alphabet",
+  "description": "The original ICAO-inspired project word list.",
+  "language": "en",
+  "version": "1",
+  "source": "https://github.com/saschatrebbin/simple-servicetag-generator/blob/e8555124ec1fcf31e179833c7c54e74a87f774c7/app/simple-servicetag-generator.py#L25",
   "entries": [
     {"symbol": "A", "word": "Alfa"},
     {"symbol": "B", "word": "Bravo"},

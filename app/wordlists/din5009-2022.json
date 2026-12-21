@@ -1,11 +1,13 @@
 {
   "id": "din5009-2022",
   "name": "German spelling alphabet",
-  "version": "DIN 5009:2022-06, Annex A",
-  "source": "Wikipedia contributors, Buchstabiertafel, https://de.wikipedia.org/w/index.php?title=Buchstabiertafel&oldid=273105000",
+  "description": "German city-based spelling alphabet (DIN 5009:2022-06, Annex A).",
+  "language": "de",
+  "version": "2022-06",
+  "source": "https://de.wikipedia.org/w/index.php?title=Buchstabiertafel&oldid=273105000",
   "attribution": "https://de.wikipedia.org/w/index.php?title=Buchstabiertafel&action=history",
-  "license_notice": "Wikipedia contributions and adaptations to the extent applicable: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/ . No DIN endorsement or permission claimed.",
-  "changes": "Selected factual pairs encoded as JSON, expanded umlaut notation. The project ASCII variant filters symbols to A-Z and transliterates umlauts at startup.",
+  "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "changes": "Selected factual pairs from Buchstabiertafel by Wikipedia contributors, expanded umlaut notation and encoded the pairs as JSON. CC BY-SA 4.0 applies to Wikipedia contributions and adaptations to the extent applicable. No DIN endorsement or permission claimed.",
   "entries": [
     {"symbol": "A", "word": "Aachen"},
     {"symbol": "Ä", "word": "Umlaut Aachen"},

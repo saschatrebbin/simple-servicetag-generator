@@ -18,7 +18,8 @@ class WordListTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / 'test.json'
-        self.paths = (APP_DIR / 'wordlists' / 'international.json', self.path)
+        self.paths = (APP_DIR / 'wordlists' / 'international.json',
+                      APP_DIR / 'wordlists' / 'din5009-2022.json', self.path)
         self.sample = dict(id='test', name='Test', source='Synthetic', version='1',
                            entries=[dict(symbol='Ä', word='Two words')])
 
@@ -41,6 +42,24 @@ class WordListTests(unittest.TestCase):
         self.assertIn('international', wordlists.available_wordlists())
         self.assertIsNone(wordlists.get_wordlist('../test.json'))
 
+    def test_german_mapping_and_ascii(self):
+        german = wordlists.get_wordlist('din5009-2022')
+        words = {entry.symbol: entry.word for entry in german.entries}
+        self.assertEqual(len(words), 30)
+        self.assertEqual([words[k] for k in 'ÄÖÜẞY'],
+                         ['Umlaut Aachen', 'Umlaut Offenbach', 'Umlaut Unna', 'Eszett', 'Ypsilon'])
+        ascii_list = wordlists.get_wordlist('din5009-2022-ascii')
+        self.assertEqual(''.join(e.symbol for e in ascii_list.entries), string.ascii_uppercase)
+        self.assertEqual([e.word for e in ascii_list.entries if e.word != words[e.symbol]],
+                         ['Duesseldorf', 'Koeln', 'Muenchen', 'Nuernberg', 'Tuebingen', 'Voelklingen'])
+
+    def test_missing_or_incomplete_german_list_stops_startup(self):
+        with self.assertRaisesRegex(ValueError, 'German alphabet'):
+            load_wordlists(self.paths[:1])
+        self.write(dict(self.sample, id='din5009-2022'))
+        with self.assertRaisesRegex(ValueError, 'German alphabet'):
+            load_wordlists([self.paths[0], self.path])
+
     def test_load_from_another_working_directory(self):
         subprocess.run([sys.executable, '-c',
                         'import sys; sys.path.append(sys.argv[1]); import wordlists',
@@ -62,7 +81,8 @@ class WordListTests(unittest.TestCase):
 
     def test_invalid_metadata_and_duplicate_ids(self):
         bad = [None, [], dict(self.sample, id='international'),
-               dict(self.sample, id='INTERNATIONAL'), dict(self.sample, id='MixedCase')]
+               dict(self.sample, id='INTERNATIONAL'), dict(self.sample, id='MixedCase'),
+               dict(self.sample, id='din5009-2022-ascii')]
         for key in self.sample:
             partial = self.sample.copy()
             del partial[key]

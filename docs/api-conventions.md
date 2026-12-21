@@ -43,7 +43,7 @@ Metadata describes the effective settings. For Nano ID, `alphabet_size` reports 
 |---|---|---|---|
 | All | `count` | 1 | Integer from 1 through 1,000. |
 | All | `prefix`, `suffix` | Empty | Up to 64 decoded characters each. |
-| Password, Identifier | `wordlist` | `international` | A [bundled name](wordlists.md), ignoring case and surrounding whitespace. |
+| Password, Identifier | `wordlist` | `international` | One of [the three lists](wordlists.md) (`international`, `din5009-2022`, `din5009-2022-ascii`), ignoring case and surrounding whitespace. |
 | Password, Identifier | `words` | 2 for Password, 5 for Identifier | Integer from 1 through 20. |
 | Password, Identifier | `numbers` | 3 | Integer from 0 through 20. |
 | Password, Identifier | `separator` | `-` | Empty, one ASCII space or one ASCII punctuation character. |

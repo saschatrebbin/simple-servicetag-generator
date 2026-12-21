@@ -117,11 +117,15 @@ Append a suffix to a V2 generator path before the query string. Plain text is th
 
 ### Usage examples
 
-Password and Identifier use [the international word list](docs/wordlists.md) by default. It is currently the only available list. JSON and XML report its name and size even when you omit the parameter.
+Password and Identifier use [the international word list](docs/wordlists.md) by default. Select German spelling words with `wordlist=din5009-2022` or the project ASCII variant with `wordlist=din5009-2022-ascii`. JSON and XML report its name and size even when you omit the parameter.
 
 ```bash
 # One password with four words and three digits
 curl 'http://localhost:3000/v2/password?words=4&numbers=3'
+
+# German identifiers and ASCII word components
+curl 'http://localhost:3000/v2/identifier.json?wordlist=din5009-2022'
+curl 'http://localhost:3000/v2/password.txt?wordlist=din5009-2022-ascii'
 
 # Five passwords in a JSON data array
 curl 'http://localhost:3000/v2/password.json?count=5&wordlist=international'
@@ -206,4 +210,4 @@ The service originally helped name XCOM 2 campaigns. The same readable labels ca
 
 ## License
 
-The project uses the [GNU Affero General Public License, version 3](LICENSE). The bundled Bottle copy has a separate [MIT license](app/BOTTLE-LICENSE).
+The project uses the [GNU Affero General Public License, version 3](LICENSE). The bundled Bottle copy has a separate [MIT license](app/BOTTLE-LICENSE). See the [German data attribution and licence notice](docs/wordlists.md#german-data) for the spelling pairs and their ASCII adaptation.

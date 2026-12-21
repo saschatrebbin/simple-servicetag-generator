@@ -39,7 +39,7 @@ SAMPLE = wordlists.WordList('sample', 'Sample', tuple(
     for symbol in 'ÄÖÜẞ' + string.ascii_uppercase
 ))
 LISTS = {item.id: item for item in (
-    wordlists.get_wordlist('international'), SAMPLE, wordlists.derive_ascii_wordlist(SAMPLE),
+    *wordlists.WORDLISTS.values(), SAMPLE, wordlists.derive_ascii_wordlist(SAMPLE),
 )}
 WORD_GENERATORS = ('password', 'identifier')
 
@@ -103,7 +103,7 @@ class V2ContractTests(unittest.TestCase):
         for generator, name, words in product(WORD_GENERATORS, LISTS, (1, 2)):
             with self.subTest(generator=generator, name=name, words=words):
                 path = '/v2/' + generator + '.json'
-                size = 30 if name == 'sample' else 26
+                size = 30 if name in ('sample', 'din5009-2022') else 26
                 count = size ** words
                 params = dict(wordlist=name, words=words, numbers=0, count=count, separator='')
                 indices = (i for group in product(range(size), repeat=words) for i in group)

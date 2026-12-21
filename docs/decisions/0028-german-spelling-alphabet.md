@@ -1,6 +1,6 @@
 # Version the German spelling alphabet and derive an ASCII variant
 
-- **Status:** Valid
+- **Status:** Superseded
 - **Status date:** 2026-12-21
 - **Decision date:** 2026-12-21
 - **Decided by:** Sascha Trebbin (maintainer)

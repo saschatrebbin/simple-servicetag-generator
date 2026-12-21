@@ -69,6 +69,14 @@ for generator in ("identifier", "password"):
     rows = result["data"]
     assert len(rows) == result["meta"]["count"] == 2
     assert rows[0] != rows[1]
+    for name, size in (("din5009-2022", 30), ("din5009-2022-ascii", 26)):
+        selected = json.loads(read(f"/v2/{generator}.json?wordlist={name}&words=1&numbers=0&count={size}"))
+        assert (selected["meta"]["wordlist"], selected["meta"]["wordlist_size"]) == (name, size)
+        assert len(selected["data"]) == size
+        if size == 26:
+            assert all(value.isascii() for row in selected["data"] for value in row.values())
+        elif generator == "identifier":
+            assert {row["short"] for row in selected["data"]} >= set("ÄÖÜẞ")
     explicit = json.loads(read(f"/api/v2/{generator}.json?wordlist=%20INTERNATIONAL%20"))
     for response in (result, explicit):
         assert response["meta"]["wordlist"] == "international"

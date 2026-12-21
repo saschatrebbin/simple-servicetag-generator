@@ -8,7 +8,8 @@ from types import MappingProxyType
 
 DEFAULT_ID = 'international'
 _DIRECTORY = Path(__file__).resolve().parent / 'wordlists'
-_FILES = (_DIRECTORY / 'international.json',)
+_GERMAN_ID = 'din5009-2022'
+_FILES = (_DIRECTORY / 'international.json', _DIRECTORY / 'din5009-2022.json')
 _UMLAUTS = str.maketrans({'Ä': 'Ae', 'Ö': 'Oe', 'Ü': 'Ue',
                           'ä': 'ae', 'ö': 'oe', 'ü': 'ue'})
 
@@ -89,6 +90,13 @@ def load_wordlists(paths=_FILES):
     default = lists.get(DEFAULT_ID)
     if not default or ''.join(entry.symbol for entry in default.entries) != string.ascii_uppercase:
         raise ValueError('Expected the international alphabet in A–Z order')
+    german = lists.get(_GERMAN_ID)
+    if not german or {entry.symbol for entry in german.entries} != set(string.ascii_uppercase + 'ÄÖÜẞ'):
+        raise ValueError('Expected the German alphabet with Ä, Ö, Ü and ẞ')
+    ascii_list = derive_ascii_wordlist(german)
+    if ascii_list.id in lists:
+        raise ValueError(f'Duplicate word list ID: {ascii_list.id}')
+    lists[ascii_list.id] = ascii_list
     return MappingProxyType(lists)
 
 

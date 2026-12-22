@@ -135,11 +135,13 @@ Generator randomness, entropy, collision limits, and suitable-use considerations
 
 The GitHub Actions validation workflow runs for pull requests targeting `main` and pushes to `main`. It runs the test suite under Python 3.14 and Node.js 24, then builds a temporary local image without publishing it. The [smoke test](../ci/smoke-container.sh) runs text and JSON diagnostics in fresh containers without networking, then checks `/health`, V2 Identifier JSON, the three V2 generator HTML pages, a two-password JSON batch and Nano ID CSV quoting. It also checks the catalogue overview, all three JSON mappings, HTML navigation and detail, German CSV and an unknown list ID.
 
-The separate candidate workflow runs on explicit request for a selected source branch. It records a build identifier, source commit and registry digest, and sets `:candidate` only after testing the image. After manual testing and owner approval on a pull request, a merged-PR workflow checks the candidate and image inputs and promotes the same digest to `:stable` and the compatibility alias `:master`. A merge without an explicit candidate approval does not publish an image. See [container candidates and releases](workflows.md#container-candidates-and-releases). Updating a running installation requires a [separate deployment request](workflows.md#deployment-and-rollback).
+The separate candidate workflow resolves a selected branch on explicit request. [ADR 0034](decisions/0034-candidate-isolation.md) separates source execution from registry write access. The PR image check also loads a saved image through the same verification script before smoke testing. It records a build identifier, source commit and registry digest, and sets `:candidate` only after testing the image. After manual testing and owner approval on a pull request, a merged-PR workflow checks the candidate and image inputs and promotes the same digest to `:stable` and the compatibility alias `:master`. A merge without an explicit candidate approval does not publish an image. See [container candidates and releases](workflows.md#container-candidates-and-releases). Updating a running installation requires a [separate deployment request](workflows.md#deployment-and-rollback).
 
 ```mermaid
 flowchart TD
-    Request["Explicit build request"] --> Candidate["Build and test candidate"]
+    Request["Resolve requested revision"] --> Tests["Test source"]
+    Tests --> Build["Build once and smoke-test"]
+    Build --> Candidate["Verify archive, publish and check digest"]
     Candidate --> Manual["Manual test and approval"]
     Manual --> Merge["Merge to main"]
     Merge --> Verify["Verify image and source"]

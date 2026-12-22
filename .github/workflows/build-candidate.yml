@@ -19,7 +19,7 @@ concurrency:
   queue: max
 
 jobs:
-  candidate:
+  request:
     # Comment events run from the default branch. Manual runs must select main
     # for the workflow itself; source_ref selects the separate branch to build.
     if: >-
@@ -28,9 +28,12 @@ jobs:
        github.event.comment.user.login == github.repository_owner &&
        startsWith(github.event.comment.body, '/build-candidate'))
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
+    outputs:
+      source: ${{ steps.image.outputs.source }}
+      source_ref: ${{ steps.request.outputs.source_ref }}
+      pipeline: ${{ steps.request.outputs.pipeline }}
+      build_id: ${{ steps.image.outputs.build_id }}
+      name: ${{ steps.image.outputs.name }}
     steps:
       - name: Check out trusted workflow and policy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,6 +62,17 @@ jobs:
           echo "source=$(git -C source rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "build_id=build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
           echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.request.outputs.source }}
+          path: source
+          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -72,12 +86,33 @@ jobs:
         run: |
           python -m pip install -r app/requirements.txt
           python -m unittest discover -s tests -v
+
+  build:
+    needs: [request, test]
+    runs-on: ubuntu-latest
+    outputs:
+      checksum: ${{ steps.archive.outputs.checksum }}
+      image_id: ${{ steps.archive.outputs.image_id }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Check out trusted workflow and policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check out exact source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.request.outputs.source }}
+          path: source
+          persist-credentials: false
       - name: Build and smoke-test the candidate locally
+        id: archive
         env:
-          IMAGE: ${{ steps.image.outputs.name }}
-          BUILD_ID: ${{ steps.image.outputs.build_id }}
-          SOURCE_SHA: ${{ steps.image.outputs.source }}
-          PIPELINE_BLOB: ${{ steps.request.outputs.pipeline }}
+          IMAGE: ${{ needs.request.outputs.name }}
+          BUILD_ID: ${{ needs.request.outputs.build_id }}
+          SOURCE_SHA: ${{ needs.request.outputs.source }}
+          PIPELINE_BLOB: ${{ needs.request.outputs.pipeline }}
         run: |
           set -euo pipefail
           docker build \
@@ -86,17 +121,64 @@ jobs:
             --label "io.github.servicetag.pipeline=$PIPELINE_BLOB" \
             --tag "$IMAGE:$BUILD_ID" source
           bash ci/smoke-container.sh "$IMAGE:$BUILD_ID"
+          docker save -o "$RUNNER_TEMP/candidate.tar" "$IMAGE:$BUILD_ID"
+          checksum=$(sha256sum "$RUNNER_TEMP/candidate.tar")
+          image_id=$(docker image inspect --format '{{.Id}}' "$IMAGE:$BUILD_ID")
+          echo "checksum=${checksum%% *}" >> "$GITHUB_OUTPUT"
+          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
+      - name: Upload the tested image
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.request.outputs.build_id }}
+          path: ${{ runner.temp }}/candidate.tar
+          archive: true
+          if-no-files-found: error
+
+  publish:
+    needs: [request, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ${{ needs.request.outputs.name }}
+      BUILD_ID: ${{ needs.request.outputs.build_id }}
+      SOURCE_SHA: ${{ needs.request.outputs.source }}
+      PIPELINE_BLOB: ${{ needs.request.outputs.pipeline }}
+      IMAGE_ID: ${{ needs.build.outputs.image_id }}
+    steps:
+      - name: Check out trusted workflow and policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # Without an ID the download action can select all artifacts in this run.
+      - name: Require a single artifact ID from this attempt
+        env:
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+        run: |
+          test "$BUILD_ID" = "build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+      - name: Download the tested image from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: ${{ runner.temp }}/handoff
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Verify the archive and loaded image before login
+        env:
+          CHECKSUM: ${{ needs.build.outputs.checksum }}
+        run: bash ci/load-candidate.sh "$RUNNER_TEMP/handoff/candidate.tar" "$IMAGE:$BUILD_ID"
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish the build ID and test the registry digest
+      - name: Publish the build ID and verify the registry digest
         id: publish
-        env:
-          IMAGE: ${{ steps.image.outputs.name }}
-          BUILD_ID: ${{ steps.image.outputs.build_id }}
         run: |
           set -euo pipefail
           source ci/registry.sh
@@ -104,15 +186,13 @@ jobs:
           digest=$(registry_digest "$IMAGE:$BUILD_ID")
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           docker pull "$IMAGE@$digest"
-          bash ci/smoke-container.sh "$IMAGE@$digest"
+          docker image inspect "$IMAGE@$digest" | python3 ci/release_policy.py check-image \
+            --image-id "$IMAGE_ID" --build-id "$BUILD_ID" --source "$SOURCE_SHA" --pipeline "$PIPELINE_BLOB"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Move candidate to the verified digest
         env:
-          IMAGE: ${{ steps.image.outputs.name }}
           DIGEST: ${{ steps.publish.outputs.digest }}
-          BUILD_ID: ${{ steps.image.outputs.build_id }}
-          SOURCE_SHA: ${{ steps.image.outputs.source }}
-          SOURCE_REF: ${{ steps.request.outputs.source_ref }}
+          SOURCE_REF: ${{ needs.request.outputs.source_ref }}
         run: |
           set -euo pipefail
           source ci/registry.sh

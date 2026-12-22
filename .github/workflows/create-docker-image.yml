@@ -34,11 +34,28 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Record candidate workflow revision
+        run: echo "PIPELINE_BLOB=$(git rev-parse HEAD:.github/workflows/build-candidate.yml)" >> "$GITHUB_ENV"
       - name: Build image for validation
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           load: true
           tags: servicetag-ci:local
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            io.github.servicetag.build=build-${{ github.run_id }}-${{ github.run_attempt }}
+            io.github.servicetag.pipeline=${{ env.PIPELINE_BLOB }}
+      - name: Verify the image handoff without registry credentials
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/candidate.tar"
+          docker save -o "$archive" servicetag-ci:local
+          IMAGE_ID=$(docker image inspect --format '{{.Id}}' servicetag-ci:local)
+          export BUILD_ID="build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" SOURCE_SHA="$GITHUB_SHA"
+          CHECKSUM=$(sha256sum "$archive" | cut -d' ' -f1)
+          export IMAGE_ID CHECKSUM
+          docker image rm servicetag-ci:local
+          bash ci/load-candidate.sh "$archive" servicetag-ci:local
       - name: Smoke test running image
         run: bash ci/smoke-container.sh servicetag-ci:local

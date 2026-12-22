@@ -1,9 +1,12 @@
 """Checks for the release gates, without touching a container registry."""
 
 import copy
+import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -97,6 +100,79 @@ class CandidateRunTests(unittest.TestCase):
                        {"status": "in_progress"}):
             with self.subTest(change=change), self.assertRaises(policy.PolicyError):
                 policy.validate_run(dict(run, **change), "build-1234-2")
+
+
+class CandidateHandoffTests(unittest.TestCase):
+    def setUp(self):
+        self.pipeline = "c" * 40
+        self.identity = {"--image-id": DIGEST, "--build-id": "build-1234-2",
+                         "--source": HEAD, "--pipeline": self.pipeline}
+        self.labels = {"org.opencontainers.image.revision": HEAD,
+                       "io.github.servicetag.build": "build-1234-2",
+                       "io.github.servicetag.pipeline": self.pipeline}
+        self.image = {"Id": DIGEST, "Config": {"Labels": self.labels}}
+
+    def check_cli(self, command, *args, stdin="", expected=0, override=None):
+        identity = self.identity | (override or {})
+        flags = [value for pair in identity.items() for value in pair]
+        result = subprocess.run(
+            [sys.executable, policy.__file__, command, *flags, *args],
+            env=dict(os.environ, GITHUB_RUN_ID="1234", GITHUB_RUN_ATTEMPT="2"),
+            input=stdin, text=True, capture_output=True, check=False,
+        )
+        self.assertEqual(result.returncode, expected, result.stderr)
+        if expected:
+            self.assertIn("Container release check failed", result.stderr)
+
+    def test_archive_must_match_the_build_checksum(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "image.tar"
+            archive.write_bytes(b"candidate")
+            checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+            args = ["--archive", str(archive), "--checksum"]
+            self.check_cli("check-handoff", *args, checksum)
+            for invalid in (checksum.upper(), checksum[:-1], checksum + "\n"):
+                with self.subTest(invalid=invalid):
+                    self.check_cli("check-handoff", *args, invalid, expected=1)
+            archive.write_bytes(b"changed")
+            self.check_cli("check-handoff", *args, checksum, expected=1)
+            archive.unlink()
+            self.check_cli("check-handoff", *args, checksum, expected=1)
+
+    def test_invalid_identity_is_rejected_before_loading(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "image.tar"
+            archive.touch()
+            checksum = hashlib.sha256(b"").hexdigest()
+            for flag, value in (("--build-id", "build-1234-1"), ("--build-id", "build-5678-2"),
+                                ("--build-id", "build-1234-2\n"), ("--image-id", DIGEST[7:]),
+                                ("--image-id", DIGEST.upper()), ("--source", HEAD[:-1]),
+                                ("--pipeline", self.pipeline + "\n")):
+                with self.subTest(flag=flag, value=value):
+                    self.check_cli("check-handoff", "--archive", str(archive), "--checksum",
+                                   checksum, override={flag: value}, expected=1)
+
+    def test_inspect_requires_one_matching_image(self):
+        self.check_cli("check-image", stdin=json.dumps([self.image]))
+        self.check_cli("check-image", stdin="invalid JSON", expected=1)
+        for images in (self.image, [], [None], [self.image, self.image],
+                       [dict(self.image, Id="sha256:" + "d" * 64)],
+                       [dict(self.image, Config=None)], [dict(self.image, Config={})]):
+            with self.subTest(images=images), self.assertRaises(policy.PolicyError):
+                policy.validate_image(images, DIGEST, "build-1234-2", HEAD, self.pipeline)
+
+    def test_candidate_labels_must_match_exactly(self):
+        for key in self.labels:
+            with self.subTest(key=key):
+                labels = dict(self.labels, **{key: "changed"})
+                self.image["Config"]["Labels"] = labels
+                self.check_cli("check-image", stdin=json.dumps([self.image]), expected=1)
+                del labels[key]
+                self.check_cli("check-image", stdin=json.dumps([self.image]), expected=1)
+
+    def test_inherited_labels_are_allowed(self):
+        self.labels["org.opencontainers.image.vendor"] = "base image vendor"
+        self.check_cli("check-image", stdin=json.dumps([self.image]))
 
 
 class SourceComparisonTests(unittest.TestCase):
